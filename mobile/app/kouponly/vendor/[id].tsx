@@ -20,10 +20,10 @@ function VendorFromCloud({ id }: { id: string }) {
 }
 
 export default function VendorRoute() {
-  const { id } = useLocalSearchParams<{ id: string; offer?: string }>();
+  const { id, offer, offerId, branch } = useLocalSearchParams<{ id: string; offer?: string; offerId?: string; branch?: string }>();
   useCatalogue(false);
   const deal = deals.find(item => item.vendorId === String(id));
   if (deal) return <DealDetail loadedDeal={deal} />;
-  if (/^\d+$/.test(String(id || ''))) return <Redirect href={{ pathname: '/deal/[id]', params: { id: String(id) } }} />;
+  if (/^\d+$/.test(String(id || ''))) return <Redirect href={{ pathname: '/deal/[id]', params: { id: String(id), offer, offerId, branch } }} />;
   return id ? <VendorFromCloud id={String(id)} /> : <StateSurface kind="not-found" title="Partner unavailable" />;
 }

@@ -12,13 +12,14 @@ const mockNotify = jest.fn();
 const mockToggleSavedOffer = jest.fn();
 let mockBenefits: any = null;
 let mockDistances = new Map();
+let mockParams: { id: string; offerId?: string; branch?: string } = { id: '1' };
 const mockDeal: any = {
   id: 1, vendorId: 'vendor-1', name: 'Vendor', category: 'Food', image: 'cover.jpg', logo: 'logo.jpg',
   description: 'About the vendor', externalUrl: 'vendor.example', instagramUrl: '@vendor', phoneNumber: '+91 12345',
   offers: [0, 1].map(index => ({ id: `offer-${index}`, index, title: `Promo ${index}`, description: 'Offer details', redemption: 'inStore' })),
 };
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: '1' }), useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => mockParams, useRouter: () => ({ push: mockPush }),
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
 jest.mock('../lib/nearby', () => ({ useNearbyDistances: () => ({ distanceByVendor: mockDistances }) }));
@@ -38,8 +39,10 @@ const screen = () => render(
 beforeEach(() => {
   jest.clearAllMocks();
   mockBenefits = null;
+  mockParams = { id: '1' };
   mockDistances = new Map();
   mockDeal.offers = [0, 1].map(index => ({ id: `offer-${index}`, index, title: `Promo ${index}`, description: 'Offer details', redemption: 'inStore' }));
+  mockDeal.menuImages = undefined;
   mockDeal.externalUrl = 'vendor.example';
   mockDeal.instagramUrl = '@vendor';
   mockDeal.vendorInformation = undefined;
@@ -143,7 +146,7 @@ it('opens the nearest branch and switches between its coupons without changing o
   expect(view.getByText('Promo 1')).toBeTruthy();
   expect(view.queryByText('Promo 0')).toBeNull();
   await fireEvent.press(view.getByTestId('redeem-offer-1'));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/redeem/[id]', params: { id: '1', vendorId: 'vendor-1', offerIndex: '1', branch: 'vendor-1:tvm' } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/redeem/[id]', params: { id: '1', vendorId: 'vendor-1', offerId: 'offer-1', branch: 'vendor-1:tvm' } });
   await fireEvent.press(view.getByLabelText('Select Kochi'));
   expect(view.getByText('Promo 0')).toBeTruthy();
   expect(view.queryByText('Promo 1')).toBeNull();
@@ -155,6 +158,14 @@ it('shows an empty state when the selected branch has no coupon', async () => {
   const view = await screen();
   await fireEvent.press(view.getByLabelText('Select TVM'));
   expect(view.getByText('No coupons available at this branch. Choose another branch to see its offers.')).toBeTruthy();
+  expect(view.queryByTestId('redeem-offer-0')).toBeNull();
+});
+
+it('shows vendor details without redemption controls when it has no current promos', async () => {
+  mockDeal.offers = [];
+  const view = await screen();
+  expect(view.getByText('Vendor')).toBeTruthy();
+  expect(view.getByText('No promos available right now.')).toBeTruthy();
   expect(view.queryByTestId('redeem-offer-0')).toBeNull();
 });
 
@@ -185,4 +196,49 @@ it('keeps an exhausted offer visible but disables redemption independently of pe
   expect(view.getByText('Fully redeemed · All available coupons have been used.')).toBeTruthy();
   expect(view.getByTestId('redeem-offer-0')).toBeDisabled();
   expect(view.getByTestId('redeem-offer-1')).toBeEnabled();
+});
+
+it('opens the advertised branch and puts the linked offer first with its calculated terms', async () => {
+  mockDeal.locations = [{ id: 'kochi', name: 'Kochi' }, { id: 'tvm', name: 'TVM' }];
+  Object.assign(mockDeal.offers[0], { discountType: 'amount', discountValue: 100 });
+  Object.assign(mockDeal.offers[1], { branchIds: ['tvm'], discountType: 'combo', discountValue: 299 });
+  mockDistances.set('vendor-1', { location: { locationId: 'kochi' }, label: '0.10 km' });
+  mockParams = { id: '1', offerId: 'offer-1', branch: 'tvm' };
+
+  const view = await screen();
+  expect(view.getByText('Offers at TVM')).toBeTruthy();
+  expect(view.getByText('Combo for ₹299')).toBeTruthy();
+  const promos = view.getAllByLabelText(/^Show details for Promo /);
+  expect(promos[0].props.accessibilityLabel).toBe('Show details for Promo 1');
+  await fireEvent.press(view.getByTestId('redeem-offer-1'));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/redeem/[id]', params: { id: '1', vendorId: 'vendor-1', offerId: 'offer-1', branch: 'tvm' } });
+});
+
+it('shows menu pages in order, supports swiping and buttons, and reopens on page one', async () => {
+  mockDeal.menuImages = ['https://example.com/first.webp', 'https://example.com/second.webp'];
+  mockDeal.offers = [];
+  const view = await screen();
+  expect(view.getByText('No promos available right now.')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'Menu' }));
+  expect(view.getByText('1 / 2')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Previous menu page', disabled: true })).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'Next menu page' }));
+  expect(view.getByText('2 / 2')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Next menu page', disabled: true })).toBeTruthy();
+  await fireEvent(view.getByTestId('vendor-menu-pages'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0 } } });
+  expect(view.getByText('1 / 2')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'Close menu' }));
+  expect(view.queryByText('1 / 2')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'Menu' }));
+  expect(view.getByText('1 / 2')).toBeTruthy();
+});
+
+it('keeps Menu hidden for a vendor with only gallery images', async () => {
+  mockDeal.galleryImages = ['https://example.com/gallery.webp'];
+  try {
+    const view = await screen();
+    expect(view.queryByRole('button', { name: 'Menu' })).toBeNull();
+  } finally {
+    delete mockDeal.galleryImages;
+  }
 });

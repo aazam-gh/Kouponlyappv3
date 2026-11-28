@@ -22,3 +22,14 @@ export function offerBranchLabel(offer: VendorOffer, locations: VendorLocation[]
 export function isOfferExhausted(offer: VendorOffer) {
   return offer.redemptionLimit != null && (offer.redemptionCount ?? 0) >= offer.redemptionLimit;
 }
+
+// Offers arrive in the order set by the admin.
+export function featuredBranchOffer(deal: Deal, preferredBranch?: string) {
+  for (const offer of deal.offers ?? []) {
+    if (isOfferExhausted(offer)) continue;
+    const eligible = deal.locations?.filter(branch => offerAppliesToBranch(offer, branch));
+    const branch = eligible?.find(location => location.id === preferredBranch || location.branchId === preferredBranch) ?? eligible?.[0];
+    if (branch || !deal.locations?.length && !offer.branchIds?.length) return { offer, branch: branch?.id };
+  }
+  return {};
+}

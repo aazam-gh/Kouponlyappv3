@@ -105,7 +105,7 @@ async function readMarketplace(vendorId?: string) {
     rows(assignmentsQuery, 'Vendor subcategories load'),
     rows(categoryAssignmentsQuery, 'Vendor categories load'),
   ]);
-  const projected = projectVendorCatalogue(vendors as MarketplaceVendorRow[], offers as MarketplaceOfferRow[], locations, { categories, subcategories, assignments, categoryAssignments });
+  const projected = projectVendorCatalogue(vendors as MarketplaceVendorRow[], offers as MarketplaceOfferRow[], locations, { categories, subcategories, assignments, categoryAssignments }, { includeVendorsWithoutOffers: Boolean(vendorId) });
   return { projected, vendors, offers, categories };
 }
 

@@ -4,20 +4,16 @@ import { useRouter } from 'expo-router';
 import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useNearby, useNearbyDistances } from '@/lib/nearby';
-import type { VendorMapLocation } from '@/lib/nearby-vendors';
 import { useAppLocale } from '@/context/LocaleContext';
 import { useAppTheme } from '@/context/AppThemeContext';
-import { dealDiscountLabel } from '@/lib/data';
+import { offerDiscountLabel } from '@/lib/offer-presentation';
+import { featuredBranchOffer } from '@/lib/vendor-branches';
 import RestaurantCard from '../category/RestaurantCard';
 import { StateSurface } from '../StateSurface';
 import HomeSectionHeading from './HomeSectionHeading';
 import { HOME_CAROUSEL_GAP, HOME_HORIZONTAL_GUTTER } from './layout';
 
-type NewDealsProps = {
-    onVendorPress?: (vendor: VendorMapLocation) => void;
-};
-
-export default function NewDeals({ onVendorPress }: NewDealsProps) {
+export default function NewDeals() {
     const router = useRouter();
     const { t } = useTranslation();
     const { isRTL } = useAppLocale();
@@ -67,27 +63,30 @@ export default function NewDeals({ onVendorPress }: NewDealsProps) {
     return <View style={styles.container}>
         {heading}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-            {nearestVendors.map(vendor => (
-                <RestaurantCard
-                    key={vendor.vendorId}
-                    id={vendor.vendorId}
-                    name={vendor.name}
-                    imageUri={vendor.image}
-                    logoUri={vendor.logo}
-                    distance={vendor.distance}
-                    imageHeight={89.2}
-                    logoBottom={-35.6}
-                    distanceOnImage
-                    overlapLogo
-                    offerCard
-                    discountLabel={dealDiscountLabel(vendor)}
-                    borderColor={'rgba(100, 116, 106, 0.28)'}
-                    titleCaseName
-                    contentStyle={{ minHeight: 48, justifyContent: 'center', paddingTop: 10, paddingBottom: 10 }}
-                    style={{ width: cardWidth, borderWidth: 1, borderColor: 'rgba(100, 116, 106, 0.28)', borderRadius: 20, overflow: 'hidden' }}
-                    onPress={() => onVendorPress ? onVendorPress(vendor) : router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendor.vendorId } } as any)}
-                />
-            ))}
+            {nearestVendors.map(vendor => {
+                const { offer } = featuredBranchOffer(vendor, vendor.locationId);
+                return (
+                    <RestaurantCard
+                        key={vendor.vendorId}
+                        id={vendor.vendorId}
+                        name={vendor.name}
+                        imageUri={vendor.image}
+                        logoUri={vendor.logo}
+                        distance={vendor.distance}
+                        imageHeight={89.2}
+                        logoBottom={-35.6}
+                        distanceOnImage
+                        overlapLogo
+                        offerCard
+                        discountLabel={offer ? offer.badgeLabel?.trim() || offerDiscountLabel(offer) : undefined}
+                        borderColor={'rgba(100, 116, 106, 0.28)'}
+                        titleCaseName
+                        contentStyle={{ minHeight: 48, justifyContent: 'center', paddingTop: 10, paddingBottom: 10 }}
+                        style={{ width: cardWidth, borderWidth: 1, borderColor: 'rgba(100, 116, 106, 0.28)', borderRadius: 20, overflow: 'hidden' }}
+                        onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendor.vendorId, branch: vendor.locationId, offerId: offer?.id } })}
+                    />
+                );
+            })}
         </ScrollView>
     </View>;
 }

@@ -50,6 +50,7 @@ export interface Vendor {
     isSuggested?: boolean
     coverImage?: string
     galleryImages?: string[]
+    menuImages?: string[]
     rating?: number
     distanceKm?: number
     savingLabel?: string

@@ -15,6 +15,7 @@ import { Typography } from '@/constants/Typography';
 import VerificationStatusBanner from '@/components/onboarding/VerificationStatusBanner';
 import GreetingHeader from '@/components/home/GreetingHeader';
 import { useAuth } from '@/lib/auth';
+import { useProfile } from '@/lib/profile';
 import { useCatalogue } from '@/lib/catalogue';
 import { deals } from '@/lib/data';
 import { useNearby } from '@/lib/nearby';
@@ -28,7 +29,8 @@ import { useHomeContent } from '@/utils/useHomeContent';
 const VENDOR_PAGE_SIZE = 10;
 
 export default function HomeScreen() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
+  const { profile } = useProfile();
   const { categories, editorial } = useHomeContent();
   const homeSectionOrder = editorial.data?.order ?? DEFAULT_HOME_SECTION_ORDER;
   const nearby = useNearby();
@@ -82,9 +84,11 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   React.useEffect(() => navigation.addListener('tabPress' as any, () => { Keyboard.dismiss(); setSearchQuery(''); listRef.current?.scrollTo({ y: 0, animated: true }); }), [navigation]);
   const top = Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : insets.top;
-  const userName = user?.user_metadata?.full_name
-    ? String(user.user_metadata.full_name).split(' ')[0]
-    : authLoading ? undefined : t('guest_home_name');
+  const metadataName = user?.user_metadata?.full_name;
+  const userName = user
+    ? profile.first_name?.trim() || profile.full_name.trim().split(/\s+/)[0] ||
+      (typeof metadataName === 'string' ? metadataName.trim().split(/\s+/)[0] : undefined)
+    : undefined;
   const refreshHome = React.useCallback(() => Promise.all([
     useFullCatalogue || revision > 0 ? refreshCatalogue() : Promise.resolve(),
     queryClient.refetchQueries({
@@ -110,7 +114,7 @@ export default function HomeScreen() {
   const sections: Record<HomeSectionId, React.ReactNode> = {
     'partner-banners': <PartnerBannerCarousel banners={editorial.data?.banners ?? []} onBannerPress={banner => openVendor(banner.vendorId)} onFirstImageDisplay={onFirstBannerDisplay} />,
     'categories': <ScrollCrunchSection testID="category-scroll-crunch" scrollY={scrollY} viewportHeight={viewportHeight} bottomInset={64 + insets.bottom} pinBelowHeader={searchHeaderHeight}><CategoryGrid categories={categories.data ?? []} loading={categories.isPending} error={categories.isError} onRetry={() => void categories.refetch()} onContentLayout={onFirstContentLayout} /></ScrollCrunchSection>,
-    'nearby-vendors': <NewDeals onVendorPress={vendor => openVendor(vendor.vendorId || String(vendor.id))} />,
+    'nearby-vendors': <NewDeals />,
     'new-deals': <NewDealsSection previews={previews.data?.newDeals ?? (useFullCatalogue ? undefined : [])} scrollY={scrollY} viewportHeight={viewportHeight} bottomInset={64 + insets.bottom} searchHeaderHeight={searchHeaderHeight} />,
     'featured-showcase': <HomeBannerCarousel />,
     'trending-offers': <TrendingOffers previews={trendingPreviews ?? (useFullCatalogue ? undefined : [])} onVendorPress={vendor => openVendor(vendor.vendorId || vendor.id)} />,

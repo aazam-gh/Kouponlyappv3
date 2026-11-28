@@ -44,6 +44,7 @@ export function mapVendor(row: VendorRow): Vendor {
         shortDescription: row.description || payload.shortDescription,
         place: row.place_label || payload.place,
         coverImage: row.cover_image_url || payload.coverImage,
+        menuImages: Array.isArray(payload.menuImages) ? payload.menuImages.filter((url: unknown) => typeof url === 'string') : [],
         galleryImages: row.gallery_images || payload.galleryImages || [],
     } as Vendor
 }

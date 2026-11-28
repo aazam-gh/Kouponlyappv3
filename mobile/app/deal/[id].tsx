@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { AccessiblePressable, Empty, Screen, safeGoBack } from '@/components/ui';
 import { CatalogueNotice, useCatalogue } from '@/lib/catalogue';
+import { offerDiscountLabel } from '@/lib/offer-presentation';
 import { dealById, type Deal } from '@/lib/data';
 import { getSupabase } from '@/lib/supabase';
 import { useNearbyDistances } from '@/lib/nearby';
@@ -23,6 +24,7 @@ import { dealAtBranch, isOfferExhausted, offerBranchLabel } from '@/lib/vendor-b
 import { safeWebUrl } from '@/lib/vendor-links';
 import { Colors } from '@/constants/Colors';
 import ProfileSprites from '@/components/profile/ProfileSprites';
+import { VendorMenu } from '@/components/VendorMenu';
 
 const OFFER_LAYOUT = LinearTransition.duration(220).easing(Easing.bezier(0.22, 1, 0.36, 1)).reduceMotion(ReduceMotion.System);
 const OFFER_DETAILS_EXIT_MS = 180;
@@ -41,7 +43,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
   const headerTopInset = Math.max(insets.top, Platform.OS === 'android' ? NativeStatusBar.currentHeight || 40 : 0);
   const { reduceMotion } = useMotionPreferences();
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id: string; offer?: string; branch?: string }>();
+  const params = useLocalSearchParams<{ id: string; offer?: string; offerId?: string; branch?: string }>();
   const id = loadedDeal ? String(loadedDeal.id) : dealId || params.id;
   const offerParam = params.offer;
   const selectedIndex = Number(offerParam ?? 0);
@@ -68,6 +70,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
   const [expandedOfferId, setExpandedOfferId] = useState<string | null>(null);
   const [closingOfferId, setClosingOfferId] = useState<string | null>(null);
   const [offerDetailsHeights, setOfferDetailsHeights] = useState<Record<string, number>>({});
+  const [menuOpen, setMenuOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   React.useEffect(() => {
     if (!closingOfferId) return;
@@ -100,7 +103,9 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
   }, [deal?.id, headerImages.length, reduceMotion, width]));
 
   if (!deal) return <Screen>{status==='loading' || (id && !/^\d+$/.test(id) && !resolvedId && !lookupFailed) ? <CatalogueNotice/> : status==='cloud' ? <Empty icon="?" title="Offer not found" body="This offer may no longer be available." /> : <CatalogueNotice/>}</Screen>;
-  const selectedOffer = deal.offers?.find(offer => offer.index === selectedIndex) ?? deal.offers?.[0];
+  const linkedOffer = deal.offers?.find(offer => params.offerId ? offer.id === params.offerId : offerParam !== undefined && offer.index === selectedIndex);
+  const visibleOffers = linkedOffer ? [linkedOffer, ...deal.offers!.filter(offer => offer.id !== linkedOffer.id)] : deal.offers;
+  const selectedOffer = linkedOffer ?? deal.offers?.[0];
   const offerKey = `${deal.id}-${selectedOffer?.index ?? 0}`;
   const branch = deal.locations?.find(row => row.id === branchId || row.branchId === branchId) || deal.locations?.[0];
   const branchDistance = position && branch?.latitude != null && branch.longitude != null
@@ -141,8 +146,8 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
             <Image testID={index === 0 ? 'offer-image' : undefined} accessible={false} source={{ uri }} style={s.image} />
           </View>)}
         </ScrollView>
-        <AccessiblePressable accessibilityLabel="Go back" onPress={() => safeGoBack()} style={[s.imageAction, { position: 'absolute', left: 16, top: insets.top + headerTopInset + 10 }]}><Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={24} color={C.ink} /></AccessiblePressable>
-        <View style={[s.topbar, { top: insets.top + headerTopInset + 10 }]}>
+        <View pointerEvents="box-none" style={[s.topbar, { top: headerTopInset + 10 }]}>
+          <AccessiblePressable accessibilityLabel="Go back" onPress={() => safeGoBack()} style={s.imageAction}><Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={24} color={C.ink} /></AccessiblePressable>
           <AccessiblePressable accessibilityLabel="Share vendor" onPress={() => void share()} style={s.imageAction}><Ionicons name="share-outline" size={22} color={C.ink} /></AccessiblePressable>
         </View>
         {headerImages.length > 1 ? <View pointerEvents="none" style={s.imageCounter}><Text style={s.galleryCount}>{activeGalleryIndex + 1} / {headerImages.length}</Text></View> : null}
@@ -158,16 +163,23 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
           <AccessiblePressable accessibilityRole="button" accessibilityLabel={`More information about ${deal.name}`} onPress={() => setInfoOpen(true)} style={[s.actionPill, s.infoPill]}><Ionicons name="information-circle-outline" size={18} color="#FFFFFF"/><Text style={s.infoPillText}>Info</Text></AccessiblePressable>
         </View>
         {(deal.locations?.length ?? 0) > 1 ? <View style={{ gap: 8 }}>
-          <Text style={[s.infoTitle, { paddingTop: 8 }]}>Offers at {branch?.name || branch?.address || 'this branch'}</Text>
+          <Text style={[s.infoTitle, { paddingTop: 8 }]}>{vendorDeal?.offers?.length === 0 ? 'Branches' : `Offers at ${branch?.name || branch?.address || 'this branch'}`}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {deal.locations?.map(location => <AccessiblePressable key={location.id} accessibilityRole="button" accessibilityState={{ selected: branch?.id === location.id }} accessibilityLabel={`Select ${location.name || location.address}`} onPress={() => setChosenBranch(location.id)} style={[s.actionPill, branch?.id === location.id && { borderColor: C.lime }]}><Text style={s.callPillText}>{location.name || location.address}</Text></AccessiblePressable>)}
           </ScrollView>
         </View> : null}
-        {deal.offers && !deal.offers.length ? <Text style={s.offerDetailsText}>No coupons available at this branch. Choose another branch to see its offers.</Text> : null}
         <View style={[s.promosHeader, isRTL && s.rowReverse]}>
           <Text accessibilityRole="header" style={s.promosHeading}>Available Promos</Text>
+          {!!deal.menuImages?.length && <AccessiblePressable accessibilityRole="button" accessibilityLabel={t('Menu')} onPress={() => setMenuOpen(true)} style={[s.actionPill, s.menuPill]}>
+            <Ionicons name="book-outline" size={17} color={C.ink}/>
+            <Text style={s.callPillText}>{t('Menu')}</Text>
+          </AccessiblePressable>}
         </View>
-        <View style={s.offersList}>{(deal.offers ?? [{id:offerKey,index:0,title:deal.offer,description:deal.description,saving:deal.saving,redemption:deal.redemption??'inStore'}]).map(offer=>{
+        {deal.offers?.length === 0 ? <Text style={s.offerDetailsText}>{vendorDeal?.offers?.length === 0
+          ? 'No promos available right now.'
+          : 'No coupons available at this branch. Choose another branch to see its offers.'}</Text> : null}
+        <View style={s.offersList}>{(visibleOffers ?? [{id:offerKey,index:0,title:deal.offer,description:deal.description,saving:deal.saving,redemption:deal.redemption??'inStore'}]).map(offer=>{
+          const discountLabel = offerDiscountLabel(offer);
           const exhausted=isOfferExhausted(offer);
           const count=isCouponOfferUsed(benefits, offer.id, deal.vendorId, branch?.branchId || branch?.id || '') ? 1 : 0;
           const expanded = expandedOfferId === offer.id;
@@ -187,7 +199,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
                   <OfferDisclosureArrow expanded={showDetails} reduceMotion={reduceMotion} color={C.ink}/>
                 </ScalePressable>
                 <View style={[s.offerTags, isRTL && s.rowReverse]}>
-                  {offer.saving ? <View style={s.offerTag}><Text style={s.offerTagText}>{offer.saving}</Text></View> : null}
+                  {discountLabel ? <View style={s.offerTag}><Text style={s.offerTagText}>{discountLabel}</Text></View> : null}
                   <View style={s.offerTag}><Ionicons name={offer.redemption === 'online' ? 'globe-outline' : 'storefront-outline'} size={15} color={C.muted}/><Text style={s.offerTagText}>{offer.redemption === 'online' ? 'Online' : 'In-store'}</Text></View>
                   {(deal.locations?.length ?? 0) > 1 ? <View style={s.offerTag}><Ionicons name="location-outline" size={15} color={C.muted}/><Text style={s.offerTagText}>{offerBranchLabel(offer, deal.locations)}</Text></View> : null}
                   {deal.xcard ? <View style={s.offerTag}><Ionicons name="cash-outline" size={14} color={C.success}/><Text style={s.offerTagText}>Cashback</Text></View> : null}
@@ -204,12 +216,13 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
             </View>
             <View style={[s.offerActionsRow, isRTL && s.rowReverse]}>
               <AccessiblePressable accessibilityRole="button" disabled={!hydrated} accessibilityLabel={!hydrated ? "Loading saved offers" : `${state.savedOffers.includes(offer.id) ? 'Remove' : 'Save'} ${offer.title}`} accessibilityState={{ selected: state.savedOffers.includes(offer.id) }} onPress={() => toggleSavedOffer(offer.id)} style={s.saveOffer}>{!hydrated ? <ActivityIndicator color={C.ink} /> : <><Ionicons name={state.savedOffers.includes(offer.id) ? 'bookmark' : 'bookmark-outline'} size={18} color={C.ink}/><Text style={s.saveOfferText}>{state.savedOffers.includes(offer.id) ? 'Saved' : 'Save'}</Text></>}</AccessiblePressable>
-              <AccessiblePressable testID={`redeem-offer-${offer.index}`} disabled={benefitsLoading && !benefits || count>0 || exhausted} onPress={()=>router.push({pathname:'/redeem/[id]',params:{id:String(deal.id),vendorId:deal.vendorId,offerIndex:String(offer.index),branch:branch?.id}} as any)} style={[s.redeem,((benefitsLoading && !benefits) || count>0 || exhausted)&&s.disabled]}><Ionicons name="flash" size={18} color="#FFFFFF"/><Text style={s.redeemText}>{exhausted?'Fully redeemed':count?'Used up':'Redeem offer'}</Text></AccessiblePressable>
+              <AccessiblePressable testID={`redeem-offer-${offer.index}`} disabled={benefitsLoading && !benefits || count>0 || exhausted} onPress={()=>router.push({pathname:'/redeem/[id]',params:{id:String(deal.id),vendorId:deal.vendorId,offerId:offer.id,branch:branch?.id}} as any)} style={[s.redeem,((benefitsLoading && !benefits) || count>0 || exhausted)&&s.disabled]}><Ionicons name="flash" size={18} color="#FFFFFF"/><Text style={s.redeemText}>{exhausted?'Fully redeemed':count?'Used up':'Redeem offer'}</Text></AccessiblePressable>
             </View>
           </Animated.View>;
         })}</View>
       </View>
     </Screen>
+    {menuOpen && !!deal.menuImages?.length && <VendorMenu images={deal.menuImages} vendorName={deal.name} onClose={() => setMenuOpen(false)} />}
     <Modal testID="vendor-info-modal" visible={infoOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setInfoOpen(false)}>
       <Pressable testID="vendor-info-backdrop" style={s.modalOverlay} onPress={() => setInfoOpen(false)}>
         <AnimatedPressable testID="vendor-info-sheet" entering={reduceMotion ? undefined : INFO_SHEET_ENTER} style={[s.branchSheet, { paddingBottom: Math.max(insets.bottom, 20) }]} onPress={event => event.stopPropagation()}>
@@ -275,7 +288,7 @@ const styles = (C: ThemeColors) => {
   screen: { paddingHorizontal: 0, paddingTop: 0 },
   imageWrap: { height: 250, marginBottom: 12 },
   image: { width: '100%', height: '100%', borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-  topbar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'flex-end' },
+  topbar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   imageAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: C.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: outline },
   logoWrap: { width: 100, height: 100, flexShrink: 0, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: outline, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   logo: { width: '100%', height: '100%', borderRadius: 16 },
@@ -286,6 +299,7 @@ const styles = (C: ThemeColors) => {
   title: { flex: 1, minWidth: 0, fontFamily: F.heading, fontSize: 28, lineHeight: 34, letterSpacing: -.4, color: C.ink },
   actionMetaRow:{flexDirection:'row',alignItems:'center',gap:8,marginTop:16}, actionPill:{flex:1,minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingHorizontal:8,borderRadius:22,borderWidth:1,borderColor:outline,backgroundColor:C.soft}, infoPill:{backgroundColor:Colors.brandGreen,borderColor:Colors.brandGreen}, callPillText:{flexShrink:1,textAlign:'center',fontFamily:F.bodySemi,fontSize:13,color:C.ink}, infoPillText:{flexShrink:1,textAlign:'center',fontFamily:F.bodySemi,fontSize:13,color:'#FFFFFF'},
   promosHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 20, marginBottom: 14 },
+  menuPill: { flex: 0, paddingHorizontal: 14 },
   promosHeading:{fontFamily:F.headingSemi,fontSize:23,color:C.ink},
   couponLimit: { gap: 4 },
   couponCount: { fontFamily: F.bodySemi, fontSize: 14, color: C.ink },

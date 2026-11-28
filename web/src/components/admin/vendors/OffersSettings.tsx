@@ -17,6 +17,15 @@ import { vendorQueryOptions, type EmbeddedOffer } from '@/queries'
 import { Link } from '@tanstack/react-router'
 import { updateVendor } from '@/lib/vendor-directory'
 
+const discountFields: Record<EmbeddedOffer["discountType"], { label?: string; example?: string; help: string }> = {
+    percentage: { label: 'Percentage off (%)', example: '25', help: '25 means 25% off the eligible subtotal.' },
+    amount: { label: 'Amount off', example: '100', help: 'This amount is deducted from the eligible subtotal, up to the subtotal.' },
+    buy1get1: { help: 'Name the qualifying pair in the title or terms. At checkout, the student enters the total for both items and the cheaper item’s price.' },
+    free: { help: 'Name the free item in the title or terms. At checkout, the student enters only the price of the items that are free.' },
+    combo: { label: 'Final combo price', example: '299', help: 'This is what the student pays for the combo. List the included items in the title or terms.' },
+    fixed_price: { label: 'Final offer price', example: '299', help: 'This is what the student pays. Name the eligible item or service in the title or terms.' },
+}
+
 function toDateTimeLocal(value?: string) {
     if (!value) return ''
     const date = new Date(value)
@@ -94,10 +103,15 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
     // Form State
     const [formData, setFormData] = useState<Partial<EmbeddedOffer>>({
         discountType: 'percentage',
-        discountValue: 0,
         currency: 'INR',
         redemptionMode: 'inStore',
     })
+
+    const discountType = formData.discountType || 'percentage'
+    const discountField = Object.hasOwn(discountFields, discountType) ? discountFields[discountType] : undefined
+    const valueLabel = discountField?.label
+    const currency = formData.currency || 'INR'
+    const currencySymbol = currency === 'INR' ? '₹' : currency
 
     // Reset form when entering Create mode
     useEffect(() => {
@@ -105,7 +119,6 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
             setValidityType('indefinite')
             setFormData({
                 discountType: 'percentage',
-                discountValue: 0,
                 currency: 'INR',
                 redemptionMode: 'inStore',
             })
@@ -170,6 +183,7 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
             if (!vendorId) throw new Error("Vendor ID is missing")
             if (data.redemptionLimit != null && (!Number.isSafeInteger(data.redemptionLimit) || data.redemptionLimit < 1 || data.redemptionLimit > 2147483647)) throw new Error('Enter a whole-number redemption limit of at least 1, or leave it empty for unlimited.');
             if (!data.titleEn?.trim()) throw new Error('Enter an offer title before saving.')
+            if (!data.discountType || !Object.hasOwn(discountFields, data.discountType)) throw new Error('Choose a supported discount type.')
             if (!['buy1get1', 'free'].includes(data.discountType || '') && (!Number.isFinite(data.discountValue) || data.discountValue! < 0 || (data.discountType === 'percentage' && data.discountValue! > 100))) throw new Error('Enter a valid discount or exclusive price. Percentages must be between 0 and 100.');
             if (validityType === 'date_range' && (!data.startsAt || !data.endsAt || !Number.isFinite(Date.parse(data.startsAt)) || !Number.isFinite(Date.parse(data.endsAt)) || Date.parse(data.endsAt) <= Date.parse(data.startsAt))) throw new Error('Choose a valid start and end time. The end must be after the start.');
 
@@ -182,7 +196,7 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
                 descriptionEn: data.descriptionEn,
                 badgeLabel: data.badgeLabel?.trim() || undefined,
                 discountType: data.discountType || 'percentage',
-                discountValue: data.discountType === 'buy1get1' ? undefined : data.discountValue || 0,
+                discountValue: ['buy1get1', 'free'].includes(data.discountType || '') ? undefined : data.discountValue,
                 currency: data.currency || 'INR',
                 termsEn: data.termsEn?.trim(),
                 redemptionInstructionsEn: data.redemptionInstructionsEn?.trim(),
@@ -310,7 +324,7 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
                             <div className="space-y-2">
                                 <Label htmlFor="badgeLabel">Mobile badge text</Label>
                                 <Input id="badgeLabel" maxLength={60} value={formData.badgeLabel || ''} onChange={e => setFormData(prev => ({ ...prev, badgeLabel: e.target.value }))} placeholder="e.g. 50% OFF TOTAL BILL" className="bg-slate-50 h-12" />
-                                <p className="text-xs text-muted-foreground">Shown on the green offer badge. Leave blank to generate it from the discount.</p>
+                                <p className="text-xs text-muted-foreground">Use this for a short version of the deal. Leave it blank to show the calculated discount or price.</p>
                             </div>
                         </div>
 
@@ -350,36 +364,42 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
                         {/* Discount Settings */}
                         <div className="grid gap-4 p-3 sm:grid-cols-2 sm:p-5 bg-slate-50 rounded-2xl border border-slate-100">
                             <div className="space-y-2">
-                                <Label>Discount Type</Label>
+                                <Label htmlFor="discountType">Discount type</Label>
                                 <Select
                                     value={formData.discountType}
-                                    onValueChange={(val: any) => setFormData(prev => ({ ...prev, discountType: val }))}
+                                    onValueChange={(value: EmbeddedOffer['discountType']) => setFormData(prev => ({ ...prev, discountType: value, discountValue: undefined }))}
                                 >
-                                    <SelectTrigger className="bg-white h-11">
+                                    <SelectTrigger id="discountType" aria-describedby="discountHelp" className="bg-white h-11">
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="percentage">Percentage (%)</SelectItem>
-                                        <SelectItem value="amount">Fixed Amount</SelectItem>
+                                        <SelectItem value="amount">Fixed amount off</SelectItem>
                                         <SelectItem value="buy1get1">Buy 1 Get 1</SelectItem>
                                         <SelectItem value="free">Free eligible item</SelectItem>
                                         <SelectItem value="combo">Combo price</SelectItem>
-                                        <SelectItem value="fixed_price">Exclusive</SelectItem>
+                                        <SelectItem value="fixed_price">Exclusive price</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
-                            {!['buy1get1', 'free'].includes(formData.discountType || '') && (
+                            {valueLabel && (
                                 <div className="space-y-2">
-                                    <Label>{['combo', 'fixed_price'].includes(formData.discountType || '') ? 'Exclusive' : 'Discount Value'}</Label>
+                                    <Label htmlFor="discountValue">{discountType === 'percentage' ? valueLabel : `${valueLabel} (${currencySymbol})`}</Label>
                                     <Input
+                                        id="discountValue"
                                         type="number"
-                                        value={formData.discountValue}
-                                        onChange={e => setFormData(prev => ({ ...prev, discountValue: parseFloat(e.target.value) }))}
+                                        min={0}
+                                        max={discountType === 'percentage' ? 100 : undefined}
+                                        step="any"
+                                        aria-describedby="discountHelp"
+                                        value={formData.discountValue ?? ''}
+                                        onChange={event => setFormData(prev => ({ ...prev, discountValue: event.target.value === '' ? undefined : event.target.valueAsNumber }))}
                                         className="bg-white h-11"
-                                        placeholder="0"
+                                        placeholder={discountField?.example}
                                     />
                                 </div>
                             )}
+                            <p id="discountHelp" className="text-sm text-muted-foreground sm:col-span-2">{discountField?.help || 'Choose a discount type to configure this offer.'}</p>
                         </div>
                         <div className="space-y-4 rounded-xl border border-slate-100 bg-white p-5">
                             <div className="space-y-2">
@@ -415,7 +435,7 @@ export function OffersSettings({ vendorId }: OffersSettingsProps) {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="termsEn">Terms and conditions</Label>
-                                <Textarea id="termsEn" value={formData.termsEn || ''} onChange={e => setFormData(prev => ({ ...prev, termsEn: e.target.value }))} placeholder="Add exclusions, limits, or booking requirements" className="bg-slate-50 min-h-[80px]" />
+                                <Textarea id="termsEn" value={formData.termsEn || ''} onChange={e => setFormData(prev => ({ ...prev, termsEn: e.target.value }))} placeholder="List eligible items, exclusions, limits, or booking requirements" className="bg-slate-50 min-h-[80px]" />
                             </div>
                             <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="redemptionInstructionsEn">How to redeem</Label>

@@ -33,39 +33,26 @@ function BrandingSettingsComponent() {
     const updateMutation = useMutation({
         mutationFn: async (vendorData: VendorBrandingForm) => {
 
-            const dataToUpdate: Partial<VendorBrandingForm> = { ...vendorData }
-            delete dataToUpdate.id
-            dataToUpdate.status = 'Active'
+            const { id: _id, ...dataToUpdate } = vendorData
 
             await updateVendor(vendorId, dataToUpdate)
         },
-        onMutate: async (vendorData) => {
-            await queryClient.cancelQueries({ queryKey: ['vendor', vendorId] })
-            const previousVendor = queryClient.getQueryData(['vendor', vendorId])
-            const optimisticVendor = { ...vendorData }
-            queryClient.setQueryData(['vendor', vendorId], (old: Vendor | undefined) => {
-                if (!old) return old
-                return { ...old, ...optimisticVendor }
-            })
-            return { previousVendor }
-        },
         onSuccess: (_result, vendorData) => {
-            void deleteGalleryImages(getRemovedGalleryImages(vendor?.galleryImages, vendorData.galleryImages))
+            const previousVendor = queryClient.getQueryData<Vendor>(['vendor', vendorId])
+            queryClient.setQueryData(['vendor', vendorId], vendorData)
+            void deleteGalleryImages([
+                ...getRemovedGalleryImages(previousVendor?.galleryImages, vendorData.galleryImages),
+                ...getRemovedGalleryImages(previousVendor?.menuImages, vendorData.menuImages),
+            ])
             toast.success('Settings updated successfully!', {
                 description: 'The vendor information has been synchronized with the database.',
                 duration: 3000,
             })
         },
-        onError: (error, _variables, context) => {
-            if (context?.previousVendor) {
-                queryClient.setQueryData(['vendor', vendorId], context.previousVendor)
-            }
+        onError: (error) => {
             toast.error('Failed to update settings', {
                 description: error instanceof Error ? error.message : 'An unknown error occurred',
             })
-        },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: ['vendor', vendorId] })
         },
     })
 
@@ -77,7 +64,10 @@ function BrandingSettingsComponent() {
 
     const handleReset = () => {
         if (!formData || !vendor || uploadingImages) return
-        void deleteGalleryImages(getRemovedGalleryImages(formData.galleryImages, vendor.galleryImages))
+        void deleteGalleryImages([
+            ...getRemovedGalleryImages(formData.galleryImages, vendor.galleryImages),
+            ...getRemovedGalleryImages(formData.menuImages, vendor.menuImages),
+        ])
         setFormData({ ...vendor })
     }
 
@@ -99,12 +89,13 @@ function BrandingSettingsComponent() {
                     setFormData={setFormData}
                     vendorId={vendorId}
                     savedGalleryImages={vendor.galleryImages}
+                    savedMenuImages={vendor.menuImages}
                     onUploadingChange={setUploadingImages}
                 />
             )}
 
             <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-3 border-t bg-background/95 py-4 backdrop-blur-sm">
-                <Button variant="outline" onClick={handleReset} disabled={uploadingImages}>Reset Changes</Button>
+                <Button variant="outline" onClick={handleReset} disabled={uploadingImages || updateMutation.isPending}>Reset Changes</Button>
                 <Button
                     className="bg-brand-green hover:bg-brand-green/90 text-white gap-2"
                     onClick={handleSave}

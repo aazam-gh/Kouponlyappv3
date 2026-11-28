@@ -21,7 +21,7 @@ export function projectVendorCatalogue(
   offers: MarketplaceOfferRow[],
   locations: Record<string, any>[],
   taxonomy: { categories: Record<string, any>[]; subcategories: Record<string, any>[]; assignments: Record<string, any>[]; categoryAssignments?: Record<string, any>[] },
-  now = Date.now(),
+  { now = Date.now(), includeVendorsWithoutOffers = false } = {},
 ): { deals: Deal[]; partners: DirectoryItem[]; offers: DirectoryItem[]; categories: Category[] } {
   const categories: Category[] = taxonomy.categories.filter(row => row.active !== false).map(row => ({
     id: row.id, slug: row.slug, name: stringValue(row.payload?.nameEnglish, row.name), search: stringValue(row.payload?.nameEnglish, row.name), icon: row.payload?.icon || 'ShoppingBag',
@@ -56,7 +56,7 @@ export function projectVendorCatalogue(
       numberValue(a.sort_order) - numberValue(b.sort_order) || String(a.id).localeCompare(String(b.id)),
     );
     const offer = vendorOffers[0];
-    if (!offer) continue;
+    if (!offer && !includeVendorsWithoutOffers) continue;
 
     const payload = vendor.payload && typeof vendor.payload === 'object' ? vendor.payload : {};
     const primaryLocation = (byVendorLocations.get(vendor.id) ?? [])
@@ -75,13 +75,13 @@ export function projectVendorCatalogue(
     const place = stringValue(vendor.place_label, stringValue(primaryLocation?.address, stringValue(payload.address, 'Nearby')));
     const vendorImage = stringValue(vendor.cover_image_url, stringValue(vendor.image_url, stringValue(vendor.logo_path, stringValue(payload.profilePicture, ''))));
     const image = vendorImage;
-    const offerTitle = stringValue(offer.title, stringValue(offer.payload?.titleEn, 'Member offer'));
-    const description = stringValue(offer.description, stringValue(offer.payload?.descriptionEn, stringValue(vendor.description, '')));
-    const saving = stringValue(offer.saving_label, stringValue(offer.payload?.savingLabel, stringValue(vendor.saving_label, 'Member offer')));
-    const offerValue = numberValue(offer.offer_value ?? offer.discount_value ?? vendor.offer_value);
+    const offerTitle = offer ? stringValue(offer.title, stringValue(offer.payload?.titleEn, 'Member offer')) : '';
+    const description = stringValue(offer?.description, stringValue(offer?.payload?.descriptionEn, stringValue(vendor.description, '')));
+    const saving = offer ? stringValue(offer.saving_label, stringValue(offer.payload?.savingLabel, stringValue(vendor.saving_label, 'Member offer'))) : '';
+    const offerValue = offer ? numberValue(offer.offer_value ?? offer.discount_value ?? vendor.offer_value) : 0;
     const distanceKm = numberValue(vendor.distance_km, 0);
     const rating = vendor.rating == null ? '' : numberValue(vendor.rating).toFixed(1);
-    const redemption: Deal['redemption'] = offer.redemption_mode === 'online' ? 'online' : 'inStore';
+    const redemption: Deal['redemption'] = offer ? (offer.redemption_mode === 'online' ? 'online' : 'inStore') : undefined;
     const externalUrl = stringValue(vendor.website, stringValue(payload.website, '')) || undefined;
     const vendorLogo = stringValue(vendor.logo_path, stringValue(payload.profilePicture, stringValue(payload.logo))) || undefined;
     const deal: Deal = {
@@ -92,6 +92,7 @@ export function projectVendorCatalogue(
           logo: vendorLogo, description: row.description || '', saving: row.saving_label || '', terms: row.terms || undefined, redemptionInstructions: row.redemption_instructions || undefined,
           redemption: row.redemption_mode === 'online' ? 'online' : 'inStore', discountType: row.discount_type || row.payload?.discountType, discountValue: numberValue(row.discount_value ?? row.payload?.discountValue, NaN) };
       }),
+      menuImages: Array.isArray(payload.menuImages) ? payload.menuImages.filter((url: unknown): url is string => typeof url === "string" && /^https?:\/\//i.test(url)).slice(0, 12) : [],
       galleryImages: Array.isArray(vendor.gallery_images) ? vendor.gallery_images.filter((url: unknown) => typeof url === "string" && url.trim()) : [],
       phoneNumber: stringValue(vendor.phone, stringValue(payload.phoneNumber, stringValue(payload.phone, ''))) || undefined,
       openingHours: payload.openingHours ?? payload.opening_hours,
@@ -129,6 +130,7 @@ export function projectVendorCatalogue(
     deal.category = mainCategory.name;
     deal.place = stringValue(vendor.place_label, stringValue(primaryLocation?.address, stringValue(payload.address, 'Nearby')));
     deals.push(deal);
+    if (!offer) continue;
     partners.push({
       id: `couponly-vendor-${vendor.id}`,
       type: 'Vendor', categoryId: mainCategory.id, categoryIds, subcategoryIds,

@@ -24,7 +24,7 @@ export default function RestaurantCard({ name, imageUri, logoUri, onPress, style
   const displayName = titleCaseName ? name.toLowerCase().replace(/(^|\s)\S/g, letter => letter.toUpperCase()) : name;
   const offer = discountLabel;
   const label = badgeLabel?.trim();
-  const accessibleName = [displayName, offerCard ? offer : undefined, !offerCard ? label : undefined, distance, !offerCard && xcardEnabled ? '5% cashback' : undefined].filter(Boolean).join('. ');
+  const accessibleName = [displayName, offerCard ? offer : undefined, !offerCard ? offerBadgeLabel || label : undefined, distance, !offerCard && xcardEnabled ? '5% cashback' : undefined].filter(Boolean).join('. ');
   return <ScalePressable
     style={[styles.container, { backgroundColor: theme.background, borderColor: cardBorderColor }, style]}
     onPress={() => { if (!loading) { triggerSubtleHaptic(); onPress?.(); } }}

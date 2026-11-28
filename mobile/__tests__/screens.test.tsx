@@ -63,7 +63,11 @@ describe('mobile showcase states', () => {
     mockHomeOrder = ['nearby-vendors'];
     (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({ status: 'granted', canAskAgain: true });
     const view = await wrapper(<HomeScreen />);
-    expect(await view.findByText('Nearby Test Kitchen')).toBeTruthy();
+    await fireEvent.press(await view.findByLabelText(/^Nearby Test Kitchen/));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/kouponly/vendor/[id]',
+      params: expect.objectContaining({ id: 'vendor-1', branch: 'branch-1' }),
+    });
     expect(view.queryByText('Location access needed')).toBeNull();
     expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
@@ -78,6 +82,26 @@ describe('mobile showcase states', () => {
     });
     expect(view.queryByText('Top Brands')).toBeNull();
     expect(backend.fetchCloudCatalogue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ first_name: ' Asha ', full_name: 'Different Name' }, 'Old Name', 'Hi Asha'],
+    [{ full_name: '  Asha   Joseph ' }, 'Old Name', 'Hi Asha'],
+    [{ full_name: '' }, '  Asha Joseph ', 'Hi Asha'],
+    [{ full_name: '' }, undefined, 'Search offers, places and brands'],
+    [{ first_name: 'Asha', full_name: 'Asha Joseph' }, null, 'Search offers, places and brands'],
+  ])('uses the signed-in profile for the Home greeting (%#)', async (profile, fullName, placeholder) => {
+    const auth = jest.spyOn(require('../lib/auth'), 'useAuth').mockReturnValue({
+      user: fullName === null ? null : { id: 'student', user_metadata: { full_name: fullName } },
+    });
+    const profileHook = jest.spyOn(require('../lib/profile'), 'useProfile').mockReturnValue({ profile });
+    try {
+      const view = await wrapper(<HomeScreen />);
+      await waitFor(() => expect(view.getByTestId('home-search').props.placeholder).toBe(placeholder), { timeout: 3500 });
+    } finally {
+      auth.mockRestore();
+      profileHook.mockRestore();
+    }
   });
 
   it('submits the home search query on Enter', async () => {

@@ -1,4 +1,9 @@
 {
+  "Menu": "Menu",
+  "Close menu": "Close menu",
+  "Menu page {{page}}": "Menu page {{page}}",
+  "Previous menu page": "Previous menu page",
+  "Next menu page": "Next menu page",
   "home": "Home",
   "home_title": "Discounts",
   "trending": "Trending",

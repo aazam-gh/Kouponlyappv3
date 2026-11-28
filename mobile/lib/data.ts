@@ -1,25 +1,11 @@
 export type Deal = {
-  id:number; vendorId?:string; categoryId?:string; categoryIds?:string[]; subcategoryIds?:string[]; offers?:VendorOffer[]; locations?:VendorLocation[]; galleryImages?:string[]; phoneNumber?:string; openingHours?:unknown; vendorInformation?:{title?:string;message?:string}; name:string; place:string; category:string; distance:string; distanceKm:number; rating:string;
+  id:number; vendorId?:string; categoryId?:string; categoryIds?:string[]; subcategoryIds?:string[]; offers?:VendorOffer[]; locations?:VendorLocation[]; galleryImages?:string[]; menuImages?:string[]; phoneNumber?:string; openingHours?:unknown; vendorInformation?:{title?:string;message?:string}; name:string; place:string; category:string; distance:string; distanceKm:number; rating:string;
   offer:string; saving:string; offerValue:number; newest:number; trend:number; image:string; logo?:string; cardLabel?:string; isSuggested?:boolean;
   color?:string; description:string; redemption?:"online"|"inStore"; externalUrl?:string; instagramUrl?:string; keywords?:string; latitude?:number; longitude?:number; xcard?:boolean;
 };
 
 export const onlineUrlFor = (name:string, explicitUrl?:string) => explicitUrl || `https://www.google.com/search?q=${encodeURIComponent(name)}`;
 export type VendorOffer = {redemptionLimit?:number; redemptionCount?:number; branchIds?:string[]; currency?:string; id:string; index:number; title:string; badgeLabel?:string; logo?:string; description:string; saving:string; terms?:string; redemptionInstructions?:string; redemption:"online"|"inStore"; discountType?:string; discountValue?:number};
-export function dealDiscountLabel(deal: Deal): string | undefined {
-  const offer = deal.offers?.filter(row => ['percentage', 'amount'].includes(row.discountType || '') && Number.isFinite(row.discountValue) && row.discountValue! > 0)
-    .reduce<VendorOffer | undefined>((highest, row) => !highest || row.discountValue! > highest.discountValue! ? row : highest, undefined) ?? deal.offers?.[0];
-  if (offer?.badgeLabel?.trim()) return offer.badgeLabel.trim();
-  if (offer?.discountType === 'percentage' && Number.isFinite(offer.discountValue) && offer.discountValue! > 0) return `${offer.discountValue}% OFF`;
-  if (offer?.discountType === 'amount' && Number.isFinite(offer.discountValue) && offer.discountValue! > 0) return `${offer.currency === 'INR' ? '₹' : offer.currency || 'INR'} ${offer.discountValue} OFF`;
-  if (offer?.discountType === 'free') return 'FREE';
-  if (offer && ['combo', 'fixed_price'].includes(offer.discountType || '')) return `Kouponly Exclusive Price ${offer.currency === 'INR' ? '₹' : offer.currency || 'INR'} ${offer.discountValue}`;
-  if (offer?.discountType === 'buy1get1') return 'Buy 1, Get 1';
-  const saving = offer?.saving?.trim() || deal.saving?.trim();
-  if (saving && !/^member offer$/i.test(saving)) return saving;
-  const title = offer?.title?.trim() || deal.offer?.trim();
-  return title && !/^member offer$/i.test(title) ? title : undefined;
-}
 export type VendorLocation = {id:string; branchId?:string; name:string; address:string; phoneNumber?:string; openingHours?:unknown; latitude?:number; longitude?:number};
 export type Subcategory = { id?:string; label:string; terms:string[]; image?:string };
 export type Category = { id?:string; slug?:string; name:string; search:string; icon:string; image:string; description:string; match:string[]; subcategories:Subcategory[] };

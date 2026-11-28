@@ -12,7 +12,8 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNearby, useNearbyDistances } from '@/lib/nearby';
 import { hasAvailableBranchCoupon, useBenefits } from '@/lib/benefits';
-import { dealAtBranch } from '@/lib/vendor-branches';
+import { offerDiscountLabel } from '@/lib/offer-presentation';
+import { dealAtBranch, featuredBranchOffer } from '@/lib/vendor-branches';
 import { sortVendors, type VendorSortMode } from '@/lib/vendor-sorting';
 
 export default function KouponlyCategoryScreen() {
@@ -71,25 +72,29 @@ export default function KouponlyCategoryScreen() {
         </> : null}
         {status === 'offline' ? <View style={{ paddingHorizontal: 20 }}><CatalogueNotice /></View> : null}
       </>}
-      renderItem={({ item }: { item: Deal }) => <RestaurantCard
-        id={String(item.vendorId || item.id)}
-        name={item.name}
-        imageUri={item.image}
-        logoUri={item.logo}
-        imageHeight={Math.round(cardWidth * 0.38)}
-        logoBottom={-40}
-        logoSize={80}
-        distance={distanceByVendor.get(String(item.vendorId || item.id))?.label}
-        xcardEnabled={item.xcard}
-        badgeLabel={item.cardLabel}
-        offerBadgeLabel={item.offers?.[0]?.badgeLabel?.trim()}
-        distanceOnImage
-        overlapLogo
-        titleCaseName
-        contentStyle={{ minHeight: 56, justifyContent: 'center', paddingVertical: 6, paddingRight: 100 }}
-        style={{ width: cardWidth, marginHorizontal: 20, marginBottom: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 20, overflow: 'hidden' }}
-        onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: String(item.vendorId || item.id) } } as any)}
-      />}
+      renderItem={({ item }: { item: Deal }) => {
+        const nearby = distanceByVendor.get(String(item.vendorId || item.id));
+        const { offer, branch } = featuredBranchOffer(item, nearby?.location.locationId);
+        return <RestaurantCard
+          id={String(item.vendorId || item.id)}
+          name={item.name}
+          imageUri={item.image}
+          logoUri={item.logo}
+          imageHeight={Math.round(cardWidth * 0.38)}
+          logoBottom={-40}
+          logoSize={80}
+          distance={nearby?.label}
+          xcardEnabled={item.xcard}
+          badgeLabel={item.cardLabel}
+          offerBadgeLabel={offer ? offer.badgeLabel?.trim() || offerDiscountLabel(offer) : undefined}
+          distanceOnImage
+          overlapLogo
+          titleCaseName
+          contentStyle={{ minHeight: 56, justifyContent: 'center', paddingVertical: 6, paddingRight: 100 }}
+          style={{ width: cardWidth, marginHorizontal: 20, marginBottom: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 20, overflow: 'hidden' }}
+          onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: String(item.vendorId || item.id), branch: branch ?? nearby?.location.locationId, offerId: offer?.id } })}
+        />;
+      }}
       ListEmptyComponent={status === 'loading' ? <ActivityIndicator color={theme.brand} style={{ marginTop: 30 }} /> : <View style={styles.empty}><Text style={[styles.emptyTitle, { color: theme.text }]}>{t('state_filtered_empty_title')}</Text><Text style={{ color: theme.mutedText }}>{t('state_filtered_empty_message')}</Text></View>}
       onRefresh={() => void refresh()}
       refreshing={status === 'loading'}

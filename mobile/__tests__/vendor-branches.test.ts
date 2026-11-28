@@ -1,5 +1,6 @@
 import { projectVendorCatalogue } from '../lib/vendor-catalogue';
-import { dealAtBranch, offerBranchLabel } from '../lib/vendor-branches';
+import { offerDiscountLabel } from '../lib/offer-presentation';
+import { dealAtBranch, featuredBranchOffer, offerBranchLabel } from '../lib/vendor-branches';
 import { nearestLocationsByVendor } from '../lib/vendor-distance';
 import { vendor, taxonomy } from '../test/catalogue-fixture';
 
@@ -51,4 +52,17 @@ test('retains exhausted offers and their server usage counts for the consumed st
   expect(projected.offers).toHaveLength(3);
   expect(projected.offers![0].redemptionLimit).toBe(100);
   expect(projected.offers![0].redemptionCount).toBe(100);
+});
+
+test('advertises the first available offer in admin order and links to a branch that honors it', () => {
+  const featured = { ...deal, offers: [
+    { ...deal.offers![0], redemptionLimit: 1, redemptionCount: 1 },
+    { ...deal.offers![1], discountType: 'percentage', discountValue: 20 },
+    { ...deal.offers![2], discountType: 'amount', discountValue: 500 },
+  ] };
+  const { offer, branch } = featuredBranchOffer(featured, 'vendor-1:kochi');
+  expect(offer?.id).toBe('tvm-offer');
+  expect(offerDiscountLabel(offer!)).toBe('20% off');
+  expect(branch).toBe('vendor-1:tvm');
+  expect(dealAtBranch(featured, branch).offers?.some(candidate => candidate.id === offer?.id)).toBe(true);
 });

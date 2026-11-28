@@ -16,9 +16,10 @@ export type VendorBrandingForm = Vendor
 
 interface BrandingSettingsProps {
     formData: VendorBrandingForm
-    setFormData: (val: VendorBrandingForm) => void
+    setFormData: React.Dispatch<React.SetStateAction<VendorBrandingForm | null>>
     vendorId: string
     savedGalleryImages?: string[]
+    savedMenuImages?: string[]
     onUploadingChange?: (uploading: boolean) => void
 }
 
@@ -27,21 +28,21 @@ export function BrandingSettings({
     setFormData,
     vendorId,
     savedGalleryImages = [],
+    savedMenuImages = [],
     onUploadingChange,
 }: BrandingSettingsProps) {
     const [uploadingProfile, setUploadingProfile] = useState(false)
     const [uploadingCover, setUploadingCover] = useState(false)
-    const [uploadingGallery, setUploadingGallery] = useState(false)
+    const [uploadingGallery, setUploadingGallery] = useState<'galleryImages' | 'menuImages' | null>(null)
     const [galleryUploadProgress, setGalleryUploadProgress] = useState({ completed: 0, total: 0 })
     const profileInputRef = useRef<HTMLInputElement>(null)
     const coverInputRef = useRef<HTMLInputElement>(null)
-    const galleryInputRef = useRef<HTMLInputElement>(null)
     const [tokenInput, setTokenInput] = useState("")
 
     const { data: categories = [] } = useQuery(categoriesQueryOptions())
 
     useEffect(() => {
-        onUploadingChange?.(uploadingProfile || uploadingCover || uploadingGallery)
+        onUploadingChange?.(uploadingProfile || uploadingCover || uploadingGallery !== null)
     }, [onUploadingChange, uploadingCover, uploadingGallery, uploadingProfile])
 
     const categoryIds = formData.categoryIds?.length ? formData.categoryIds : [formData.categoryId].filter(Boolean) as string[]
@@ -74,7 +75,7 @@ export function BrandingSettings({
                 { maxWidth: isProfile ? 256 : 960, quality: 0.8, versioned: true }
             )
 
-            setFormData({ ...formData, [type]: downloadURL })
+            setFormData(current => current && { ...current, [type]: downloadURL })
         } catch (error) {
             console.error("Upload failed:", error)
         } finally {
@@ -83,14 +84,16 @@ export function BrandingSettings({
         }
     }
 
-    const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'galleryImages' | 'menuImages') => {
+        const menu = field === 'menuImages'
+        const label = menu ? 'menu' : 'gallery'
         const selectedFiles = Array.from(e.target.files || [])
         e.target.value = ''
 
-        const galleryImages = formData.galleryImages || []
+        const galleryImages = formData[field] || []
         const remainingSlots = VENDOR_GALLERY_LIMIT - galleryImages.length
         if (remainingSlots <= 0) {
-            toast.error(`A vendor gallery can contain up to ${VENDOR_GALLERY_LIMIT} images.`)
+            toast.error(`A vendor ${label} can contain up to ${VENDOR_GALLERY_LIMIT} images.`)
             return
         }
 
@@ -100,27 +103,27 @@ export function BrandingSettings({
         }
         if (files.length === 0) return
 
-        setUploadingGallery(true)
+        setUploadingGallery(field)
         setGalleryUploadProgress({ completed: 0, total: files.length })
         const uploadedImages: string[] = []
         let failedUploads = 0
 
         for (const [index, file] of files.entries()) {
             try {
-                const uniqueName = `${Date.now()}_${index}_${crypto.randomUUID()}_${file.name}`
+                const uniqueName = `${Date.now()}_${index}_${crypto.randomUUID()}`
                 const downloadURL = await uploadImage(
-                    `vendors/${vendorId}/gallery/${uniqueName}`,
+                    `vendors/${vendorId}/${label}/${uniqueName}`,
                     file,
                     {
-                        maxWidth: 1920,
-                        quality: 0.8,
+                        maxWidth: menu ? 2400 : 1920,
+                        quality: menu ? 0.9 : 0.8,
                         cacheControl: 'public,max-age=31536000,immutable',
                     },
                 )
                 uploadedImages.push(downloadURL)
             } catch (error) {
                 failedUploads += 1
-                console.error('Gallery upload failed:', error)
+                console.error('Vendor image upload failed:', error)
             } finally {
                 setGalleryUploadProgress((current) => ({
                     ...current,
@@ -130,36 +133,33 @@ export function BrandingSettings({
         }
 
         if (uploadedImages.length > 0) {
-            setFormData({
-                ...formData,
-                galleryImages: [...galleryImages, ...uploadedImages],
-            })
-            toast.success(`${uploadedImages.length} gallery image${uploadedImages.length === 1 ? '' : 's'} uploaded. Save settings to publish.`)
+            setFormData(current => current && { ...current, [field]: [...(current[field] || []), ...uploadedImages] })
+            toast.success(`${uploadedImages.length} ${label} image${uploadedImages.length === 1 ? '' : 's'} uploaded. Save settings to publish.`)
         }
         if (failedUploads > 0) {
-            toast.error(`${failedUploads} gallery image${failedUploads === 1 ? '' : 's'} failed to upload.`)
+            toast.error(`${failedUploads} ${label} image${failedUploads === 1 ? '' : 's'} failed to upload.`)
         }
-        setUploadingGallery(false)
+        setUploadingGallery(null)
         setGalleryUploadProgress({ completed: 0, total: 0 })
     }
 
-    const moveGalleryImage = (index: number, direction: -1 | 1) => {
-        const galleryImages = [...(formData.galleryImages || [])]
+    const moveGalleryImage = (field: 'galleryImages' | 'menuImages', index: number, direction: -1 | 1) => {
+        const galleryImages = [...(formData[field] || [])]
         const targetIndex = index + direction
         if (targetIndex < 0 || targetIndex >= galleryImages.length) return
 
         const current = galleryImages[index]
         galleryImages[index] = galleryImages[targetIndex]
         galleryImages[targetIndex] = current
-        setFormData({ ...formData, galleryImages })
+        setFormData({ ...formData, [field]: galleryImages })
     }
 
-    const removeGalleryImage = (imageUrl: string) => {
+    const removeGalleryImage = (field: 'galleryImages' | 'menuImages', imageUrl: string) => {
         setFormData({
             ...formData,
-            galleryImages: (formData.galleryImages || []).filter((current) => current !== imageUrl),
+            [field]: (formData[field] || []).filter((current) => current !== imageUrl),
         })
-        if (!savedGalleryImages.includes(imageUrl)) {
+        if (!(field === 'menuImages' ? savedMenuImages : savedGalleryImages).includes(imageUrl)) {
             void deleteGalleryImages([imageUrl])
         }
     }
@@ -171,7 +171,7 @@ export function BrandingSettings({
                 <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                     <li><strong>Logo:</strong> 512 × 512 px, square; transparent PNG or WebP works best.</li>
                     <li><strong>Cover:</strong> 1200 × 800 px, landscape (3:2); keep key content centered because the app crops to fit.</li>
-                    <li><strong>Gallery:</strong> 1200 × 800 px, landscape (3:2); up to {VENDOR_GALLERY_LIMIT} menu, product, or venue photos.</li>
+                    <li><strong>Gallery:</strong> 1200 × 800 px, landscape (3:2); up to {VENDOR_GALLERY_LIMIT} product or venue photos.</li>
                     <li><strong>Home banner:</strong> 1080 × 460 px; link it to this vendor in Home content → Partner banners. The phone layout crops the sides, so keep text and logos near the center.</li>
                     <li><strong>Featured showcase:</strong> hero 1200 × 750 px (16:10); brand tiles 512 × 512 px, square. Set these in Home content → Featured showcase.</li>
                 </ul>
@@ -276,98 +276,106 @@ export function BrandingSettings({
                 </div>
             </div>
 
-            <div className="space-y-4 border-t border-slate-100 pt-8">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <Label className="text-base font-semibold text-slate-700">Vendor Gallery</Label>
-                        <p className="mt-1 text-sm text-slate-500">
-                            1200 × 800 px each · landscape photos of menus, products, and the venue. {(formData.galleryImages || []).length}/{VENDOR_GALLERY_LIMIT} images.
-                        </p>
-                    </div>
-                    <input
-                        type="file"
-                        ref={galleryInputRef}
-                        className="hidden"
-                        accept="image/*"
-                        multiple
-                        onChange={handleGalleryUpload}
-                    />
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        className="gap-2 rounded-xl"
-                        onClick={() => galleryInputRef.current?.click()}
-                        disabled={uploadingGallery || (formData.galleryImages || []).length >= VENDOR_GALLERY_LIMIT}
-                    >
-                        {uploadingGallery ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                        {uploadingGallery
-                            ? `Uploading ${galleryUploadProgress.completed}/${galleryUploadProgress.total}`
-                            : 'Upload Images'}
-                    </Button>
-                </div>
-
-                {(formData.galleryImages || []).length > 0 ? (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                        {(formData.galleryImages || []).map((imageUrl, index) => (
-                            <div key={imageUrl} className="overflow-hidden rounded-2xl border border-slate-100 bg-slate-50">
-                                <img
-                                    src={imageUrl}
-                                    alt={`Vendor gallery ${index + 1}`}
-                                    className="aspect-[4/3] w-full object-cover"
-                                    loading="lazy"
-                                />
-                                <div className="flex items-center justify-between gap-1 p-2">
-                                    <span className="px-1 text-xs font-semibold text-slate-500">{index + 1}</span>
-                                    <div className="flex items-center gap-1">
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8"
-                                            onClick={() => moveGalleryImage(index, -1)}
-                                            disabled={index === 0}
-                                            aria-label="Move image left"
-                                        >
-                                            <ArrowLeft className="h-4 w-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8"
-                                            onClick={() => moveGalleryImage(index, 1)}
-                                            disabled={index === (formData.galleryImages || []).length - 1}
-                                            aria-label="Move image right"
-                                        >
-                                            <ArrowRight className="h-4 w-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
-                                            onClick={() => removeGalleryImage(imageUrl)}
-                                            aria-label="Remove image"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    </div>
-                                </div>
+            {(['galleryImages', 'menuImages'] as const).map(field => {
+                const menu = field === 'menuImages'
+                const images = formData[field] || []
+                return (
+                    <section key={field} className="space-y-4 border-t border-slate-100 pt-8">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <Label className="text-base font-semibold text-slate-700">{menu ? 'Menu Images' : 'Vendor Gallery'}</Label>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    {menu ? 'Upload one image per menu page. Pages appear in this order in the mobile app.' : '1200 × 800 px each · landscape photos of products and the venue.'} {images.length}/{VENDOR_GALLERY_LIMIT} images.
+                                </p>
                             </div>
-                        ))}
-                    </div>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={() => galleryInputRef.current?.click()}
-                        disabled={uploadingGallery}
-                        className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-50"
-                    >
-                        <Upload className="h-6 w-6 text-slate-400" />
-                        Upload vendor gallery images
-                    </button>
-                )}
-            </div>
+                            <input
+                                type="file"
+                                id={field}
+                                aria-label={menu ? 'Menu image files' : 'Gallery image files'}
+                                className="hidden"
+                                accept="image/*"
+                                multiple
+                                onChange={event => void handleGalleryUpload(event, field)}
+                            />
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                className="gap-2 rounded-xl"
+                                onClick={() => document.getElementById(field)?.click()}
+                                disabled={Boolean(uploadingGallery) || images.length >= VENDOR_GALLERY_LIMIT}
+                            >
+                                {uploadingGallery === field ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                                {uploadingGallery === field
+                                    ? `Uploading ${galleryUploadProgress.completed}/${galleryUploadProgress.total}`
+                                    : menu ? 'Upload Menu Images' : 'Upload Images'}
+                            </Button>
+                        </div>
+
+                        {images.length > 0 ? (
+                            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                                {images.map((imageUrl, index) => (
+                                    <div key={imageUrl} className="overflow-hidden rounded-2xl border border-slate-100 bg-slate-50">
+                                        <img
+                                            src={imageUrl}
+                                            alt={`${menu ? 'Menu page' : 'Vendor gallery'} ${index + 1}`}
+                                            className={`aspect-[4/3] w-full ${menu ? 'object-contain' : 'object-cover'}`}
+                                            loading="lazy"
+                                        />
+                                        <div className="flex items-center justify-between gap-1 p-2">
+                                            <span className="px-1 text-xs font-semibold text-slate-500">{index + 1}</span>
+                                            <div className="flex items-center gap-1">
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8"
+                                                    onClick={() => moveGalleryImage(field, index, -1)}
+                                                    disabled={Boolean(uploadingGallery) || index === 0}
+                                                    aria-label="Move image left"
+                                                >
+                                                    <ArrowLeft className="h-4 w-4" />
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8"
+                                                    onClick={() => moveGalleryImage(field, index, 1)}
+                                                    disabled={Boolean(uploadingGallery) || index === images.length - 1}
+                                                    aria-label="Move image right"
+                                                >
+                                                    <ArrowRight className="h-4 w-4" />
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                                    onClick={() => removeGalleryImage(field, imageUrl)}
+                                                    disabled={Boolean(uploadingGallery)}
+                                                    aria-label="Remove image"
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => document.getElementById(field)?.click()}
+                                disabled={Boolean(uploadingGallery)}
+                                className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                                <Upload className="h-6 w-6 text-slate-400" />
+                                {menu ? 'Upload menu pages' : 'Upload vendor gallery images'}
+                            </button>
+                        )}
+                    </section>
+                )
+            })}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
                 {/* Brand Name English */}
