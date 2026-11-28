@@ -22,11 +22,13 @@ begin
   )) where id='market-food';
   assert exists(select 1 from public.couponly_vendor_subcategories where vendor_id='taxonomy-check' and subcategory_id='market-food:rice'), 'Renaming must preserve assignments';
   assert (select payload->'subcategory' ? 'Rice dishes' from public.couponly_vendors where id='taxonomy-check'), 'Renaming must refresh admin labels';
+  update public.couponly_vendors set payload=payload||'{"categoryIds":["market-food","market-staycations"],"subcategory":["Rice dishes","Homestays"]}' where id='taxonomy-check';
+  assert (select count(*)=2 from public.couponly_vendor_subcategories where vendor_id='taxonomy-check' and category_id in ('market-food','market-staycations')), 'Subcategories may come from any assigned category';
   caught:=false;
   begin
-    update public.couponly_vendors set payload=payload||'{"subcategory":["Homestays"]}' where id='taxonomy-check';
+    update public.couponly_vendors set payload=payload||'{"categoryIds":["market-food"],"subcategory":["Homestays"]}' where id='taxonomy-check';
   exception when invalid_parameter_value then caught:=true; end;
-  assert caught, 'Cross-category payload assignment must fail';
+  assert caught, 'Subcategories from unassigned categories must fail';
   caught:=false;
   begin
     insert into public.couponly_vendor_subcategories values('taxonomy-check','market-staycations:homestays','market-food');
@@ -38,7 +40,7 @@ begin
   exception when invalid_parameter_value then caught:=true; end;
   assert caught, 'Main category must be required';
   update public.couponly_vendors set category_id='market-staycations',
-    payload=payload||'{"mainCategory":"Stays","subcategory":["Homestays"]}' where id='taxonomy-check';
+    payload=payload||'{"mainCategory":"Stays","categoryIds":["market-staycations"],"subcategory":["Homestays"]}' where id='taxonomy-check';
   set constraints all immediate;
   assert (select count(*)=1 from public.couponly_vendor_subcategories where vendor_id='taxonomy-check' and category_id='market-staycations'), 'Changing the main category must replace assignments';
   caught:=false;

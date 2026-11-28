@@ -45,13 +45,17 @@ export function BrandingSettings({
     }, [onUploadingChange, uploadingCover, uploadingGallery, uploadingProfile])
 
     const categoryIds = formData.categoryIds?.length ? formData.categoryIds : [formData.categoryId].filter(Boolean) as string[]
-    const selectedCategory = categories.find(c => c.id === (formData.categoryId || categoryIds[0]))
-    const availableSubcategories = selectedCategory?.subcategories || []
+    const availableSubcategories = categories
+        .filter(category => categoryIds.includes(category.id))
+        .flatMap(category => category.subcategories)
 
     const setCategories = (ids: string[]) => {
         if (!ids.length) return
         const primary = categories.find(category => category.id === ids[0])
-        setFormData({ ...formData, categoryIds: ids, categoryId: primary?.id, mainCategory: primary?.nameEnglish, subcategory: primary?.id === selectedCategory?.id ? formData.subcategory : [] })
+        const subcategories = categories
+            .filter(category => ids.includes(category.id))
+            .flatMap(category => category.subcategories.map(subcategory => subcategory.nameEnglish))
+        setFormData({ ...formData, categoryIds: ids, categoryId: primary?.id, mainCategory: primary?.nameEnglish, subcategory: (formData.subcategory || []).filter(subcategory => subcategories.includes(subcategory)) })
     }
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'profilePicture' | 'coverImage') => {
@@ -416,10 +420,10 @@ export function BrandingSettings({
                                 setFormData({ ...formData, subcategory: [...current, value] })
                             }
                         }}
-                        disabled={!formData.mainCategory}
+                        disabled={!categoryIds.length}
                     >
                         <SelectTrigger className="w-full bg-slate-50 border-none h-14 rounded-2xl px-5 text-sm">
-                            <SelectValue placeholder={formData.mainCategory ? "Add a subcategory" : "Select a main category first"} />
+                            <SelectValue placeholder={categoryIds.length ? "Add a subcategory" : "Select a category first"} />
                         </SelectTrigger>
                         <SelectContent>
                             {availableSubcategories
