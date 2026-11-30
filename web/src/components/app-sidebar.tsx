@@ -5,7 +5,6 @@ import {
   IconLogout,
   IconMail,
   IconStar,
-  IconUserCircle,
 } from "@tabler/icons-react"
 
 import { NavMain } from "@/components/nav-main"
@@ -33,11 +32,6 @@ const data = {
       title: "Dashboard",
       url: "/dashboard",
       icon: IconLayoutDashboard,
-    },
-    {
-      title: "Profile",
-      url: "/profile",
-      icon: IconUserCircle,
     },
     {
       title: "Transaction History",
@@ -94,7 +88,7 @@ export function AppSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={navMain || data.navMain} />
+        <NavMain items={navMain || data.navMain} neutralActive />
         <NavSecondary items={data.navSecondary} className="mt-auto" />
         <div className="px-2 pb-3">
           <button type="button" onClick={onLogout} className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-red-600 px-4 py-3 text-left text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">

@@ -47,11 +47,11 @@ export function VendorCredentials({ vendorId }: { vendorId?: string }) {
     finally { setBusy(false) }
   }
   const input = 'h-11 w-full rounded-lg border bg-background px-3 font-normal'
-  const button = 'rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50'
+  const button = 'rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-gray-800 disabled:opacity-50'
   return <section className="space-y-5 rounded-xl border bg-white p-5 shadow-sm">
-    <div><h2 className="text-lg font-semibold">Account credentials</h2><p className="text-sm text-muted-foreground">Sign in using your username and password. Recovery email is separate from your business contact email.</p></div>
+    <div><h2 className="text-lg font-semibold">Account credentials</h2></div>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+    {message && <p role="status" className="rounded-lg bg-gray-100 p-3 text-sm text-gray-800">{message}</p>}
     {!status ? <button disabled={busy} onClick={() => void run('status')} className="text-sm underline">{error ? 'Retry loading account' : 'Loading account…'}</button> : <>
       <p className="text-sm">Username: <strong>{status.username || 'Legacy email login'}</strong></p>
       {admin && <form className="space-y-3 border-t pt-4" onSubmit={event => { event.preventDefault(); void run('changeUsername', { username }) }}>
@@ -99,7 +99,7 @@ export function VendorCredentialLink() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const valid = Boolean(link.token && /^[a-f0-9]{64}$/.test(link.token) && ['reset', 'verify'].includes(link.kind || ''))
-  return <main className="flex min-h-screen items-center justify-center bg-[#f5f7f5] p-4"><section className="w-full max-w-md space-y-4 rounded-xl border bg-white p-7 shadow-sm">
+  return <main className="flex min-h-screen items-center justify-center bg-white p-4"><section className="w-full max-w-md space-y-4 rounded-xl border bg-white p-7 shadow-sm">
     <h1 className="text-2xl font-bold">{link.kind === 'verify' ? 'Verify recovery email' : 'Reset password'}</h1>
     {!valid ? <p role="alert">This link is invalid. Open the link from your email or request a new one.</p> : message ? <p role="status">{message}</p> : <form className="space-y-4" onSubmit={async event => {
       event.preventDefault(); setError('')
@@ -116,7 +116,7 @@ export function VendorCredentialLink() {
         <label className="grid gap-2 text-sm">Confirm password<input className="h-11 rounded-lg border px-3" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label>
       </> : <p>Confirm this inbox as your vendor account’s recovery email.</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <button disabled={busy} className="w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? 'Submitting…' : link.kind === 'verify' ? 'Verify email' : 'Save new password'}</button>
+      <button disabled={busy} className="w-full rounded-lg bg-gray-900 px-4 py-3 font-semibold text-white shadow-sm hover:bg-gray-800 disabled:opacity-50">{busy ? 'Submitting…' : link.kind === 'verify' ? 'Verify email' : 'Save new password'}</button>
     </form>}
     <a href="/login" className="block text-sm text-green-800 underline">Back to sign in</a>
   </section></main>

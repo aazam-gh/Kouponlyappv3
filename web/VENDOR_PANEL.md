@@ -21,4 +21,4 @@ From `web/`, run `npm run dev:vendor` and open `http://localhost:3002/`. The sta
 
 `npm run build:vendor` builds the standalone `dist-vendor/` site and type-checks the source. `npm run deploy:vendor` publishes it to Cloudflare Pages project `kouponly-vendor-panel` on branch `main`.
 
-Configure the project’s Pages custom domain as `dashboard.vendor.kouponly.in` after the hostname's zone is available in the Cloudflare account. The custom domain is a hosting/DNS configuration and is not created by this source build.
+Production: `https://vendor.kouponly.in` (legacy alias: `https://dashboard.vendor.kouponly.in`). Register both hostnames on the `kouponly-vendor-panel` Pages project and point their DNS CNAME records to `kouponly-vendor-panel.pages.dev`. The custom domains are hosting/DNS configuration and are not created by this source build.

@@ -16,6 +16,7 @@ import {
 
 export function NavMain({
   items,
+  neutralActive = false,
 }: {
   items: {
     title: string
@@ -23,6 +24,7 @@ export function NavMain({
     icon?: Icon
     children?: { title: string; url: string }[]
   }[]
+  neutralActive?: boolean
 }) {
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
@@ -36,7 +38,7 @@ export function NavMain({
                 tooltip={item.title}
                 isActive={matchesAdminPath(pathname, item.url) && !item.children?.some(child => matchesAdminPath(pathname, child.url))}
                 asChild
-                className="h-12 rounded-xl px-4 data-[active=true]:bg-primary data-[active=true]:text-white data-[active=true]:hover:bg-primary/90 hover:bg-sidebar-accent group"
+                className={`h-12 rounded-xl px-4 hover:bg-sidebar-accent group ${neutralActive ? 'data-[active=true]:bg-gray-100 data-[active=true]:text-gray-900 data-[active=true]:shadow-sm data-[active=true]:hover:bg-gray-100' : 'data-[active=true]:bg-primary data-[active=true]:text-white data-[active=true]:hover:bg-primary/90'}`}
               >
                 <Link
                   to={item.url}
@@ -45,10 +47,10 @@ export function NavMain({
                 >
                   {item.icon && (
                     <item.icon
-                      className="size-5 stroke-[1.7] text-sidebar-foreground/75 group-data-[active=true]:text-white"
+                      className={`size-5 stroke-[1.7] text-sidebar-foreground/75 ${neutralActive ? 'group-data-[active=true]:text-gray-900' : 'group-data-[active=true]:text-white'}`}
                     />
                   )}
-                  <span className="text-sm font-semibold text-sidebar-foreground group-data-[active=true]:text-white">{item.title}</span>
+                  <span className={`text-sm font-semibold text-sidebar-foreground ${neutralActive ? 'group-data-[active=true]:text-gray-900' : 'group-data-[active=true]:text-white'}`}>{item.title}</span>
                 </Link>
               </SidebarMenuButton>
               {item.children && matchesAdminPath(pathname, item.url) && <SidebarMenuSub>

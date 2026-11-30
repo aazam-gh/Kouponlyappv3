@@ -10,7 +10,7 @@ import { useAuth } from "@/auth"
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { ArrowRight } from "lucide-react"
 import * as React from "react"
-import kouponlyLogo from "../../../mobile/assets/images/kouponly-logo.png"
+import kouponlyLogo from "@/assets/kouponly-login-logo.webp"
 
 export function LoginForm({
   className,
@@ -49,7 +49,7 @@ export function LoginForm({
   return (
     <form className={cn("flex flex-col gap-6", className)} {...props} onSubmit={handleLogin}>
       <div className="space-y-2">
-        <img src={kouponlyLogo} alt="Kouponly" className="mx-auto mb-6 h-12 w-auto object-contain" />
+        <img src={kouponlyLogo} alt="Kouponly" className="mx-auto mb-6 h-12 w-48 object-cover object-[center_53%]" />
         <h1 className="text-center text-3xl font-bold tracking-tight text-[#0A0F0C] sm:text-4xl">Sign in</h1>
         <p className="text-center text-sm text-[#5F6861]">Use your Kouponly email or username.</p>
       </div>

@@ -32,7 +32,7 @@ function VendorDashboard() {
 
   if (membership.isError || statsQuery.isError || chartQuery.isError) {
     return (
-      <div role="alert" className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+      <div role="alert" className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 shadow-sm">
         <p className="m-0 font-semibold">{membership.error?.message || 'Dashboard data could not be loaded.'}</p>
         <button className="mt-3 underline" onClick={() => void Promise.all([statsQuery.refetch(), chartQuery.refetch()])}>Try again</button>
       </div>

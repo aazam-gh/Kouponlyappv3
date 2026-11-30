@@ -1,6 +1,6 @@
 # Admin push notifications
 
-Production panel: https://dashboard.kouponly.in/admin/notifications
+Production panel: https://admin.kouponly.in/admin/notifications
 
 A signed-in student opens the native app and allows notifications. The app obtains an
 Expo token for EAS project `bc420d39-140b-47c3-98e8-3f5a7499ae0c` and registers it

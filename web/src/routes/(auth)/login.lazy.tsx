@@ -1,6 +1,6 @@
 import { createLazyFileRoute } from '@tanstack/react-router'
 import { LoginForm } from '@/components/login-form'
-import kouponlyLogo from '../../../../mobile/assets/images/kouponly-logo.png'
+import kouponlyLogo from '@/assets/kouponly-login-logo.webp'
 
 export const Route = createLazyFileRoute('/(auth)/login')({
   component: LoginComponent,
@@ -8,11 +8,10 @@ export const Route = createLazyFileRoute('/(auth)/login')({
 
 function LoginComponent() {
   return (
-    <main className="admin-auth-shell min-h-svh bg-[#E8FAF0] text-[#0A0F0C] lg:grid lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
+    <main className="admin-auth-shell min-h-svh bg-white text-[#0A0F0C] lg:grid lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
       <div className="relative isolate overflow-hidden bg-[#0A0F0C] px-6 pb-16 pt-8 text-white sm:px-12 lg:flex lg:flex-col lg:justify-between lg:p-14">
         <a href="/" className="relative z-10 inline-flex w-fit items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white" aria-label="Kouponly home">
-          <img src={kouponlyLogo} alt="" className="size-10 rounded-xl object-contain" />
-          <span className="text-2xl font-semibold tracking-tight">Kouponly</span>
+          <img src={kouponlyLogo} alt="" className="h-10 w-36 rounded-lg object-cover object-[center_53%]" />
         </a>
         <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-16 -z-10 size-56 rotate-[-20deg] rounded-[3rem] border border-[#18B952]/25 bg-[#18B952]/10 lg:hidden" />
         <div className="hidden lg:block">

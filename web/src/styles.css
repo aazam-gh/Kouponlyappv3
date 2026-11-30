@@ -3,6 +3,7 @@
 
 @source "./vendor-panel.tsx";
 @source "./components/vendor-credentials.tsx";
+@source "./components/vendor-offers-list.tsx";
 
 @plugin "tailwindcss-animate";
 

@@ -3,7 +3,8 @@
 The admin uses Cloudflare Pages project `kouponly-admin` in account
 `14d099a698f8fa918f9711f75daedd64` and connects directly to Supabase.
 
-Production: https://dashboard.kouponly.in
+Production: https://admin.kouponly.in
+Legacy alias: https://dashboard.kouponly.in
 
 Run from the repository root:
 
@@ -21,9 +22,9 @@ Wrangler may warn that the root app's generated Worker configuration is ignored;
 the admin deployment uses `web/dist`.
 
 The domain's DNS is managed in the separate `Info@kouponly.in` Cloudflare account
-(`564a3bcc2893813f1333549a6d2516f1`). Its DNS-only `dashboard` CNAME points to
-`kouponly-admin.pages.dev`; the custom hostname is also registered on the Pages
-project. Cloudflare Pages serves the SPA for direct visits to `/admin/...`.
+(`564a3bcc2893813f1333549a6d2516f1`). Both `admin` and the legacy `dashboard`
+hostnames should point to `kouponly-admin.pages.dev` and be registered as Pages
+custom domains. Cloudflare Pages serves the SPA for direct visits to `/admin/...`.
 
 Deployments are manual; pushing code alone does not update this project.
 

@@ -52,10 +52,10 @@ function VendorRequestForm({ vendorId, requesterId, kind, title, prompt }: { ven
         if (error) toast.error(`Request was not sent: ${error.message}`)
         else { setDetails(''); toast.success('Request sent to the Kouponly team.') }
     }
-    return <form className="space-y-3 rounded-xl border bg-white p-4" onSubmit={submit}>
+    return <form className="space-y-3 rounded-xl border bg-white p-4 shadow-sm" onSubmit={submit}>
         <div><h2 className="font-semibold">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{prompt}</p></div>
         <Label htmlFor={`request-${kind}`}>Request details</Label>
         <Textarea id={`request-${kind}`} maxLength={2000} rows={4} value={details} onChange={e => setDetails(e.target.value)} placeholder="Write a short request" required />
-        <Button type="submit" disabled={sending || !vendorId || !requesterId}>{sending ? 'Sending…' : 'Send request'}</Button>
+        <Button type="submit" variant="outline" className="shadow-sm" disabled={sending || !vendorId || !requesterId}>{sending ? 'Sending…' : 'Send request'}</Button>
     </form>
 }

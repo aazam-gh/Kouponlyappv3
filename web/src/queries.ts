@@ -124,7 +124,7 @@ export type ChartRange = '7d' | '30d' | '90d'
 const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 export interface VendorPortalTransaction {
     id: string; source: 'transaction' | 'redemption'; createdAt: string; type: string; totalAmount: number; discountAmount: number
-    finalAmount: number; status: string; offerTitle: string; studentName: string; studentPhone: string | null
+    finalAmount: number; status: string; offerTitle: string; studentName: string; code: string | null
 }
 export const VENDOR_TRANSACTION_PAGE_SIZE = 100
 
@@ -161,7 +161,7 @@ export const vendorTransactionsQueryOptions = (vendorId: string, from = '', to =
             p_vendor_id: vendorId, p_from: from || null, p_to: to || null, p_offset: offset, p_limit: VENDOR_TRANSACTION_PAGE_SIZE,
         })
         if (error) throw error
-        return (data ?? []).map((row: any) => ({ id: row.transaction_id, source: row.transaction_type === 'coupon_redemption' ? 'redemption' : 'transaction', createdAt: row.created_at, type: row.transaction_type, totalAmount: Number(row.total_amount), discountAmount: Number(row.discount_amount), finalAmount: Number(row.final_amount), status: row.status, offerTitle: row.offer_title, studentName: row.student_name, studentPhone: row.student_phone })) as VendorPortalTransaction[]
+        return (data ?? []).map((row: any) => ({ id: row.transaction_id, source: row.transaction_type === 'coupon_redemption' ? 'redemption' : 'transaction', createdAt: row.created_at, type: row.transaction_type, totalAmount: Number(row.total_amount), discountAmount: Number(row.discount_amount), finalAmount: Number(row.final_amount), status: row.status, offerTitle: row.offer_title, studentName: row.student_name, code: row.transaction_code })) as VendorPortalTransaction[]
     },
     staleTime: STALE_TIME.MEDIUM,
 })
