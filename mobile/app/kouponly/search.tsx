@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import NewDealListCard from '@/components/opportunities/NewDealListCard';
@@ -28,7 +28,7 @@ export default function KouponlySearchScreen() {
   const { status, revision, refresh } = useCatalogue();
   const [input, setInput] = React.useState(typeof q === 'string' ? q : '');
   const [committed, setCommitted] = React.useState(typeof q === 'string' ? q.trim().toLocaleLowerCase() : '');
-  const inputRef = React.useRef<TextInput>(null);
+  const inputRef = React.useRef<TextInputInstance>(null);
 
   React.useEffect(() => {
     const next = typeof q === 'string' ? q : '';

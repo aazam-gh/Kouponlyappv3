@@ -51,7 +51,7 @@ it('routes guests to authentication instead of claiming', async () => {
 });
 
 it('shares an invite that requires an approved email domain', async () => {
-  const share=jest.spyOn(Share,'share').mockResolvedValue({action:Share.sharedAction});
+  const share=jest.spyOn(Share,'share').mockResolvedValue({action:Share.sharedAction, activityType:undefined});
   const view=await wrap(<InviteCodeCard />);
   expect(view.getByText(/friends using an approved email domain/)).toBeTruthy();
   await fireEvent.press(view.getByText('Share code'));

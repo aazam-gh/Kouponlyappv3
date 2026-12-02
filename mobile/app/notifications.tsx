@@ -158,7 +158,7 @@ export default function NotificationsRoute() {
           keyExtractor={row => row.id}
           renderItem={renderItem}
           contentContainerStyle={[styles.list, rows.length === 0 && { flexGrow: 1 }]}
-          ListHeaderComponent={message ? <Text style={[styles.error, { color: C.muted }]}>{message}</Text> : null}
+          ListHeaderComponent={message ? <Text style={[styles.error, { color: C.muted }]}>{message}</Text> : undefined}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={C.lime} />}
           ListEmptyComponent={<StateSurface kind="empty" title={t('notifications_empty')} />}

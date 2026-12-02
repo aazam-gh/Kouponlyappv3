@@ -57,7 +57,7 @@ it('pastes a copied OTP and persists signup contact fields', async () => {
 
 it('explains waitlist restrictions and opens the waitlist form', async () => {
  mockSend.mockRejectedValueOnce(new Error('Signups not allowed for this instance'));
- const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+ const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
  const view = await render(<Signup/>);
  await fireEvent.changeText(view.getByLabelText('onboarding_email_placeholder'),'new@example.com');
  await fireEvent.changeText(view.getByLabelText('first_name_placeholder'),'New');

@@ -65,7 +65,10 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-localization"
+      "expo-localization",
+      "expo-asset",
+      "expo-font",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true

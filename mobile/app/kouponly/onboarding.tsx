@@ -8,7 +8,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { InlineNotice, OnboardingField, OnboardingPrimaryButton, OnboardingScaffold, OnboardingTextButton } from '@/components/onboarding/OnboardingUI';
 import { benefitsRpc, makeMutationId } from '@/lib/benefits';
 import { useAuth } from '@/lib/auth';
@@ -268,7 +268,7 @@ export default function KouponlyOnboardingScreen() {
 function OtpField({ value, onChangeText, disabled }: { value: string; onChangeText: (value: string) => void; disabled: boolean }) {
   const { colors: C } = useAppTheme();
   const styles = React.useMemo(() => makeStyles(C), [C]);
-  const input = React.useRef<TextInput>(null);
+  const input = React.useRef<TextInputInstance>(null);
   return <View style={styles.otpWrap}>
     <ScalePressable activeOpacity={1} onPress={() => input.current?.focus()} style={styles.otpCells}>
       {Array.from({ length: 6 }, (_, index) => <View key={index} style={[styles.otpCell, index === value.length && styles.otpCellActive]}><Text style={styles.otpDigit}>{value[index] || ''}</Text></View>)}

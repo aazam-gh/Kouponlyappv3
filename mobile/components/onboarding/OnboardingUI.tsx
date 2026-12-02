@@ -3,7 +3,7 @@ import { CONTENT_ENTER } from '@/utils/motion';
 import ScalePressable from '@/components/ScalePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ReactNode, RefObject, useEffect } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, type TextInputInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
@@ -116,7 +116,7 @@ function OnboardingProgress({ current, total }: { current: number; total: number
   </View>;
 }
 
-export function OnboardingField({ label, error, inputRef, ...props }: TextInputProps & { label: string; error?: string | null; inputRef?: RefObject<TextInput | null> }) {
+export function OnboardingField({ label, error, inputRef, ...props }: TextInputProps & { label: string; error?: string | null; inputRef?: RefObject<TextInputInstance | null> }) {
   const { theme } = useAppTheme();
   return <View style={styles.fieldWrap}>
     <Text style={[styles.label, { color: theme.text }]}>{label}</Text>

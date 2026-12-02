@@ -3,7 +3,7 @@ import ScalePressable from '@/components/ScalePressable';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, ScrollView, StyleSheet, useWindowDimensions, View, type AlertButton } from 'react-native';
+import { Alert, Animated, ScrollView, StyleSheet, useWindowDimensions, View, type AlertButton, type ScrollViewInstance } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
 import { triggerSubtleHaptic } from '../../utils/haptics';
@@ -34,7 +34,7 @@ export default function PromoBanner({ banners, onBannerPress, onFirstImageDispla
     const [choosing, setChoosing] = useState(false);
     const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
     const currentIndexRef = useRef(1);
-    const scrollViewRef = useRef<ScrollView | null>(null);
+    const scrollViewRef = useRef<ScrollViewInstance | null>(null);
     const isUserInteractingRef = useRef(false);
     const { width: screenWidth } = useWindowDimensions();
     const router = useRouter();

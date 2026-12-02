@@ -39,6 +39,8 @@ LogBox.ignoreLogs(['[Reanimated] Reduced motion setting is overwritten with mode
 // Keep the native logo visible until the first app layout has rendered.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
+export const unstable_settings = { anchor: "(tabs)" };
+
 type FirstRunStatus = 'checking' | 'new' | 'existing';
 
 function AppNavigation({ firstRunStatus }: { firstRunStatus: Exclude<FirstRunStatus, 'checking'> }){
@@ -97,7 +99,7 @@ function AppNavigation({ firstRunStatus }: { firstRunStatus: Exclude<FirstRunSta
     const subscription=Notifications.addNotificationResponseReceivedListener(openNotification);
     return ()=>subscription.remove();
   },[]);
-  return <><ReducedMotionConfig mode={theme.motion.reduceMotion ? ReduceMotion.Always : ReduceMotion.System}/><StatusBar style={theme.dark?"light":"dark"}/><Stack initialRouteName={firstRunStatus==='new'?'kouponly/welcome':'(tabs)'} screenOptions={{headerShown:false,contentStyle:{backgroundColor:theme.colors.paper},animation:theme.motion.reduceMotion?"fade":"default"}}/><HomeLaunchPromotion enabled={!!user&&isHomeRoute}/><Toast/></>;
+  return <><ReducedMotionConfig mode={theme.motion.reduceMotion ? ReduceMotion.Always : ReduceMotion.System}/><StatusBar style={theme.dark?"light":"dark"}/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:theme.colors.paper},animation:theme.motion.reduceMotion?"fade":"default"}}/><HomeLaunchPromotion enabled={!!user&&isHomeRoute}/><Toast/></>;
 }
 
 export default function RootLayout(){

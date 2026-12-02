@@ -5,7 +5,7 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 import ScrollCrunchSection from '@/components/home/ScrollCrunchSection';
 import { router, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, ScrollView, Keyboard, Platform, Text, RefreshControl, StatusBar as NativeStatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Keyboard, Platform, Text, RefreshControl, StatusBar as NativeStatusBar, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { BrandGrid, CategoryGrid, HomeBannerCarousel, NewDeals, NewDealsSection, PartnerBannerCarousel, TrendingOffers } from '@/components/home';
@@ -80,7 +80,7 @@ export default function HomeScreen() {
   const viewportHeight = useSharedValue(0);
   const searchHeaderHeight = useSharedValue(68);
   const scrollHandler = useAnimatedScrollHandler(event => { scrollY.set(Math.max(0, event.contentOffset.y)); });
-  const listRef = React.useRef<ScrollView>(null);
+  const listRef = React.useRef<ScrollViewInstance>(null);
   const navigation = useNavigation();
   React.useEffect(() => navigation.addListener('tabPress' as any, () => { Keyboard.dismiss(); setSearchQuery(''); listRef.current?.scrollTo({ y: 0, animated: true }); }), [navigation]);
   const top = Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : insets.top;

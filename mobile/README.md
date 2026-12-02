@@ -1,6 +1,6 @@
 # Kouponly Mobile
 
-Expo SDK 55 implementation of the Kouponly web experience for iOS and Android.
+Expo SDK 58 implementation of the Kouponly web experience for iOS and Android. The iOS app requires iOS 16.4 or later.
 
 ## Run
 

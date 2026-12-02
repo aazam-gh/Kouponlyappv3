@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, type PressableProps, type View } from 'react-native';
+import { Pressable, StyleSheet, type PressableProps, type ViewInstance } from 'react-native';
 import Animated, { cubicBezier } from 'react-native-reanimated';
 import { useAppTheme } from '@/lib/theme';
 
@@ -12,7 +12,7 @@ export type ScalePressableProps = PressableProps & {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const easeOut = cubicBezier(0.23, 1, 0.32, 1);
 
-const ScalePressable = forwardRef<View, ScalePressableProps>(function ScalePressable({
+const ScalePressable = forwardRef<ViewInstance, ScalePressableProps>(function ScalePressable({
     accessibilityRole = 'button',
     accessibilityState,
     activeOpacity = 0.88,

@@ -1,7 +1,7 @@
 import { useMotionPreferences } from '@/lib/theme';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 
 import {
     homeQueryOptions,
@@ -19,7 +19,7 @@ export default function HomeBannerCarousel() {
     const [visibleSlide, setVisibleSlide] = useState(1);
     const currentIndexRef = useRef(1);
     const isUserInteractingRef = useRef(false);
-    const scrollViewRef = useRef<ScrollView | null>(null);
+    const scrollViewRef = useRef<ScrollViewInstance | null>(null);
     const { width: screenWidth } = useWindowDimensions();
     const {
         data: featuredBannerData = [],

@@ -5,7 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Device from 'expo-device';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, Linking, Share, Modal, Platform, Pressable, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Share, Modal, Platform, Pressable, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { AccessiblePressable, Empty, Screen, safeGoBack } from '@/components/ui';
@@ -81,7 +81,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
     }, reduceMotion ? 0 : OFFER_DETAILS_EXIT_MS);
     return () => clearTimeout(timeout);
   }, [closingOfferId, reduceMotion]);
-  const carouselRef = React.useRef<ScrollView>(null);
+  const carouselRef = React.useRef<ScrollViewInstance>(null);
   const carouselIndex = React.useRef(0);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
   const headerImages = deal?.galleryImages?.length ? deal.galleryImages.slice(0, 12) : deal ? [deal.image] : [];
