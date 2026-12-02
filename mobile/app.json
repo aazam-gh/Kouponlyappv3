@@ -27,9 +27,6 @@
         "foregroundImage": "./assets/images/android-adaptive-icon-safe.png"
       },
       "predictiveBackGestureEnabled": true,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "config": {
         "googleMaps": {
           "apiKey": ""
@@ -63,7 +60,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Kouponly uses your photo library to attach your student ID.",
-          "cameraPermission": "Kouponly uses the camera to attach your student ID."
+          "cameraPermission": "Kouponly uses the camera to attach your student ID.",
+          "microphonePermission": false
         }
       ],
       "@react-native-community/datetimepicker",
