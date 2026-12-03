@@ -53,7 +53,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Kouponly uses your location to show nearby campus partners."
+          "locationWhenInUsePermission": "Kouponly uses your location to show nearby campus partners.",
+          "motionUsagePermission": false
         }
       ],
       [
