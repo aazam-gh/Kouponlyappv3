@@ -30,10 +30,13 @@ export default function KouponlyOnboardingScreen() {
   const theme = useAppTheme(); const { colors: C } = theme;
   const { t } = useTranslation();
   const styles = React.useMemo(() => makeStyles(C), [theme.mode, theme.highContrast]);
-  const { user, refreshStudentAccess } = useAuth();
+  const { user, signIn, refreshStudentAccess } = useAuth();
   const [flow, setFlow] = React.useState<Flow>(params.flow === 'login' ? 'login' : 'signup');
   const [step, setStep] = React.useState<Step>(params.step === 'status' ? 'status' : 'email');
   const [email, setEmail] = React.useState(user?.email || (typeof params.email === 'string' ? params.email : ''));
+  const [password, setPassword] = React.useState('');
+  const normalizedEmail = email.trim().toLowerCase();
+  const isDemoLogin = flow === 'login' && normalizedEmail === 'demo@apple.com';
   const [code, setCode] = React.useState('');
   const [inviteCode, setInviteCode] = React.useState('');
   const inviteRequest = React.useRef({code: '', id: ''});
@@ -93,6 +96,16 @@ export default function KouponlyOnboardingScreen() {
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unable to send the email code.';
       setMessage(detail);
+    } finally { setBusy(false); }
+  };
+  const signInDemo = async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      const { error } = await signIn(normalizedEmail, password);
+      if (error) { setMessage(error); return; }
+      setPassword('');
+      router.replace('/kouponly' as any);
     } finally { setBusy(false); }
   };
   const verifyCode = async () => {
@@ -182,9 +195,9 @@ export default function KouponlyOnboardingScreen() {
 
   const heading = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_title') : flow === 'verification' ? t('onboarding_v2_manual_email_title') : t('onboarding_v2_email_title')
     : step === 'code' ? t('onboarding_v2_code_title') : step === 'document' ? `${t('onboarding_upload_id_title_prefix')} ${t('onboarding_upload_id_title_suffix')}` : step === 'status' ? 'Verification status' : t('onboarding_v2_success_title', { firstName });
-  const subtitle = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
+  const subtitle = step === 'email' ? flow === 'login' ? isDemoLogin ? undefined : t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
     : step === 'code' ? t('onboarding_v2_code_subtitle') : step === 'document' ? t('onboarding_upload_id_description') : undefined;
-  const primaryLabel = step === 'email' ? flow === 'login' ? t('onboarding_v2_send_signin_code') : t('onboarding_email_continue')
+  const primaryLabel = step === 'email' ? flow === 'login' ? t(isDemoLogin ? 'onboarding_login_action' : 'onboarding_v2_send_signin_code') : t('onboarding_email_continue')
     : step === 'code' ? t('onboarding_otp_verify_button') : step === 'document' ? t('onboarding_upload_continue') : step === 'status' ? status === 'rejected' || status === 'cancelled' ? 'Start again' : 'Back to Kouponly' : 'Back to Kouponly';
   const onBack = () => {
     if (step === 'code') { setStep('email'); setCode(''); }
@@ -195,8 +208,8 @@ export default function KouponlyOnboardingScreen() {
   const progress = flow === 'login' || step === 'done' ? undefined : flow === 'verification'
     ? { current: step === 'email' ? 2 : step === 'code' ? 3 : step === 'document' ? 4 : 5, total: 5 }
     : { current: step === 'email' ? 1 : 2, total: 2 };
-  const disabled = step === 'email' ? !email.trim() || (flow === 'signup' && (!firstName.trim() || !lastName.trim())) : step === 'code' ? code.trim().length < 6 : step === 'document' ? !image : false;
-  const onSubmit = step === 'email' ? sendCode : step === 'code' ? verifyCode : step === 'document' ? submitId : step === 'status' && (status === 'rejected' || status === 'cancelled') ? () => { setFlow('verification'); setStep('email'); setMessage(''); } : () => router.replace('/kouponly' as any);
+  const disabled = step === 'email' ? !normalizedEmail || (isDemoLogin && !password) || (flow === 'signup' && (!firstName.trim() || !lastName.trim())) : step === 'code' ? code.trim().length < 6 : step === 'document' ? !image : false;
+  const onSubmit = step === 'email' ? isDemoLogin ? signInDemo : sendCode : step === 'code' ? verifyCode : step === 'document' ? submitId : step === 'status' && (status === 'rejected' || status === 'cancelled') ? () => { setFlow('verification'); setStep('email'); setMessage(''); } : () => router.replace('/kouponly' as any);
 
   return <OnboardingScaffold
     transitionKey={`${flow}:${step}`}
@@ -208,7 +221,8 @@ export default function KouponlyOnboardingScreen() {
     footer={<OnboardingPrimaryButton label={primaryLabel} loadingLabel={step === 'code' && flow === 'signup' ? t('onboarding_v2_creating_account') : undefined} loading={busy} disabled={disabled} onPress={() => void onSubmit()} />}
   >
     {step === 'email' ? <>
-      <OnboardingField label={flow === 'login' ? t('onboarding_login_email_placeholder') : t('onboarding_email_placeholder')} value={email} onChangeText={value => { setEmail(value); setMessage(''); }} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" editable={!busy && !user} style={{ writingDirection: 'ltr', textAlign: 'left' }} />
+      <OnboardingField label={flow === 'login' ? t('onboarding_login_email_placeholder') : t('onboarding_email_placeholder')} value={email} onChangeText={value => { setEmail(value); setPassword(''); setMessage(''); }} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete={isDemoLogin ? 'username' : 'email'} editable={!busy && !user} style={{ writingDirection: 'ltr', textAlign: 'left' }} />
+      {isDemoLogin ? <OnboardingField label={t('onboarding_demo_password')} value={password} onChangeText={value => { setPassword(value); setMessage(''); }} secureTextEntry autoComplete="current-password" autoCapitalize="none" autoCorrect={false} editable={!busy} /> : null}
       {flow === 'verification' ? <OnboardingTextButton label="School email domain not available? Suggest your institute" disabled={busy} onPress={() => router.push({ pathname: '/student-request', params: { kind: 'school', email } } as any)} /> : null}
       {flow === 'signup' ? <>
         <OnboardingField label={t('first_name_placeholder')} value={firstName} onChangeText={setFirstName} autoComplete="given-name" autoCapitalize="words" editable={!busy} />
@@ -224,7 +238,7 @@ export default function KouponlyOnboardingScreen() {
         <OnboardingField label="Invite code (optional)" value={inviteCode} onChangeText={text => setInviteCode(text.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={5} editable={!busy} />
       </> : null}
       {flow === 'signup' ? <Text style={styles.legal}>{t('onboarding_v2_legal')}</Text> : null}
-      {flow !== 'verification' ? <OnboardingTextButton label={flow === 'signup' ? t('onboarding_login_action') : t('onboarding_v2_create_account')} disabled={busy} onPress={() => { setFlow(flow === 'signup' ? 'login' : 'signup'); setMessage(''); }} /> : null}
+      {flow !== 'verification' ? <OnboardingTextButton label={flow === 'signup' ? t('onboarding_login_action') : t('onboarding_v2_create_account')} disabled={busy} onPress={() => { setFlow(flow === 'signup' ? 'login' : 'signup'); setPassword(''); setMessage(''); }} /> : null}
     </> : null}
     {step === 'code' ? <>
       <Text style={styles.intro}>{email}</Text>
