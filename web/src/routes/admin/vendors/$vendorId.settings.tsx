@@ -2,7 +2,6 @@ import { createFileRoute, Link, Outlet, useLocation } from '@tanstack/react-rout
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { vendorQueryOptions, type Vendor } from '@/queries'
-import { VendorCredentials } from '@/components/vendor-credentials'
 
 export type { Vendor }
 
@@ -38,7 +37,7 @@ function VendorSettingsLayout() {
             </div>
 
             <div className="w-full border-b">
-                <div className="grid w-full grid-cols-2 lg:grid-cols-5 bg-muted/50 p-1 rounded-xl gap-1">
+                <div className="grid w-full grid-cols-2 lg:grid-cols-6 bg-muted/50 p-1 rounded-xl gap-1">
                     <Link
                         to="/admin/vendors/$vendorId/settings/branding"
                         params={{ vendorId }}
@@ -58,6 +57,16 @@ function VendorSettingsLayout() {
                             }`}
                     >
                         Offers
+                    </Link>
+                    <Link
+                        to="/admin/vendors/$vendorId/settings/credentials"
+                        params={{ vendorId }}
+                        className={`min-w-0 flex items-center justify-center h-10 rounded-md text-sm font-medium transition-all ${location.pathname.endsWith('credentials')
+                            ? 'bg-white text-black shadow-sm'
+                            : 'text-muted-foreground hover:text-black hover:bg-white/50'
+                            }`}
+                    >
+                        Account credentials
                     </Link>
                     <Link
                         to="/admin/vendors/$vendorId/settings/location"
@@ -90,7 +99,6 @@ function VendorSettingsLayout() {
             </div>
 
             <Outlet />
-            <VendorCredentials key={vendorId} vendorId={vendorId} />
         </div>
     )
 }

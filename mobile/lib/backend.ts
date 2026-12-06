@@ -110,7 +110,34 @@ async function readMarketplace(vendorId?: string) {
 }
 
 export async function fetchVendorDeal(vendorId: string) {
-  const { projected } = await readMarketplace(vendorId);
+  const { data, error } = await getSupabase().from('kouponly_vendors').select(`
+    *,
+    offers:kouponly_offers(*),
+    locations:kouponly_vendor_locations(*),
+    category:kouponly_categories!category_id(*),
+    assignments:kouponly_vendor_subcategories(*,subcategory:kouponly_subcategories(*)),
+    category_assignments:kouponly_vendor_categories(*,category:kouponly_categories(*))
+  `).eq('id', vendorId).eq('status', 'Active').order('sort_order', { referencedTable: 'locations' }).maybeSingle();
+  if (error?.code === 'PGRST200' || error?.code === 'PGRST201') {
+    const { projected } = await readMarketplace(vendorId);
+    return projected.deals[0] ?? null;
+  }
+  if (error) fail(error, 'Vendor detail load');
+  if (!data) return null;
+
+  const { offers, locations, category, assignments, category_assignments, ...vendor } = data;
+  const bySortOrder = (a: Row, b: Row) => a.sort_order - b.sort_order;
+  const categories = new Map<string, Row>();
+  for (const row of [category, ...category_assignments.map((assignment: Row) => assignment.category)]) {
+    if (row) categories.set(row.id, row);
+  }
+  const subcategories = assignments
+    .filter((assignment: Row) => assignment.subcategory && assignment.category_id === vendor.category_id)
+    .map((assignment: Row) => assignment.subcategory).sort(bySortOrder);
+  const projected = projectVendorCatalogue([vendor], offers, locations, {
+    categories: [...categories.values()].sort(bySortOrder),
+    subcategories, assignments, categoryAssignments: category_assignments,
+  }, { includeVendorsWithoutOffers: true });
   return projected.deals[0] ?? null;
 }
 
@@ -210,13 +237,11 @@ export async function updateProfile(value: Partial<LocalProfile>): Promise<void>
   if (!data) throw new Error('Your profile is missing. Sign out and back in to repair the account profile.');
 }
 
-export async function fetchProfile(): Promise<LocalProfile | null> {
+export async function fetchProfile(userId: string): Promise<LocalProfile | null> {
   const client = getSupabase();
-  const { data: { user }, error: userError } = await client.auth.getUser();
-  if (userError || !user) return null;
   const [profile, student] = await Promise.all([
-    single(client.from('profiles').select('full_name,email,city,mobile,avatar_path,date_of_birth,first_name_edit_used,last_name_edit_used,date_of_birth_edit_used,mobile_edit_used,avatar_edit_used').eq('user_id', user.id).maybeSingle(), 'Profile load') as Promise<LocalProfile | null>,
-    single(client.from('couponly_students').select('first_name,last_name').eq('id', user.id).maybeSingle(), 'Student name load') as Promise<{ first_name: string; last_name: string } | null>,
+    single(client.from('profiles').select('full_name,email,city,mobile,avatar_path,date_of_birth,first_name_edit_used,last_name_edit_used,date_of_birth_edit_used,mobile_edit_used,avatar_edit_used').eq('user_id', userId).maybeSingle(), 'Profile load') as Promise<LocalProfile | null>,
+    single(client.from('couponly_students').select('first_name,last_name').eq('id', userId).maybeSingle(), 'Student name load') as Promise<{ first_name: string; last_name: string } | null>,
   ]);
   return profile ? { ...profile, first_name: student?.first_name, last_name: student?.last_name } : null;
 }
@@ -229,11 +254,9 @@ export async function updatePreferences(value: LocalPreferences): Promise<void> 
   if (error) fail(error, 'Preference update');
 }
 
-export async function fetchPreferences(): Promise<LocalPreferences | null> {
+export async function fetchPreferences(userId: string): Promise<LocalPreferences | null> {
   const client = getSupabase();
-  const { data: { user }, error: userError } = await client.auth.getUser();
-  if (userError || !user) return null;
-  return single(client.from('user_preferences').select('offer_alerts,location,language').eq('user_id', user.id).maybeSingle(), 'Preference load') as Promise<LocalPreferences | null>;
+  return single(client.from('user_preferences').select('offer_alerts,location,language').eq('user_id', userId).maybeSingle(), 'Preference load') as Promise<LocalPreferences | null>;
 }
 
 export async function sendFeedback(message: string): Promise<void> {

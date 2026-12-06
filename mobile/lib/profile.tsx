@@ -42,6 +42,8 @@ type Preferences = {
 };
 type Value = {
   profile: Profile;
+  profileLoading: boolean;
+  profileError: boolean;
   preferences: Preferences;
   avatarUrl: string | null;
   uploading: boolean;
@@ -72,6 +74,8 @@ const defaults: Preferences = {
 const rejectedByServer = (error: unknown) => /^(?:P0001|42501|22|23)/.test(String((error as {code?:string})?.code ?? ''));
 const Context = createContext<Value>({
   profile: emptyProfile,
+  profileLoading: false,
+  profileError: false,
   preferences: defaults,
   avatarUrl: null,
   uploading: false,
@@ -83,6 +87,8 @@ const Context = createContext<Value>({
 });
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const [loadedOwner, setLoadedOwner] = useState<string>();
+  const [failedOwner, setFailedOwner] = useState<string>();
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [preferences, setPreferences] = useState(defaults);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -103,11 +109,31 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setAvatarUrl(null);
       return;
     }
-    let [pendingProfile, pendingPreferences] = await Promise.all([
+    setFailedOwner(undefined);
+    const [storedProfile, storedPreferences] = await Promise.all([
       AsyncStorage.getItem(`kouponly.user.${user.id}.profile.pending.v1`),
       AsyncStorage.getItem(`kouponly.user.${user.id}.preferences.pending.v1`),
-    ]);
+    ]).catch(() => [null, null]);
     if (!isCurrent()) return;
+    let pendingProfile = storedProfile;
+    const preferenceTask = (async () => {
+      let pending = storedPreferences;
+      const key = `kouponly.user.${user.id}.preferences.pending.v1`;
+      if (pending) {
+        try {
+          await updatePreferences(JSON.parse(pending));
+          await AsyncStorage.removeItem(key);
+          pending = null;
+        } catch {}
+      }
+      if (!isCurrent()) return;
+      if (pending) {
+        try { setPreferences({ ...defaults, ...JSON.parse(pending) }); } catch {}
+      } else {
+        const pref = await fetchPreferences(user.id).catch(() => null);
+        if (pref && isCurrent()) setPreferences(pref);
+      }
+    })();
     if (pendingProfile)
       try {
         await updateProfile(JSON.parse(pendingProfile));
@@ -116,19 +142,19 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         );
         pendingProfile = null;
       } catch (error) {
-        if(rejectedByServer(error)){await AsyncStorage.removeItem(`kouponly.user.${user.id}.profile.pending.v1`);pendingProfile=null;}
+        if (rejectedByServer(error)) {
+          await AsyncStorage.removeItem(`kouponly.user.${user.id}.profile.pending.v1`).catch(() => {});
+          pendingProfile = null;
+        }
       }
     if (!isCurrent()) return;
-    if (pendingPreferences)
-      try {
-        await updatePreferences(JSON.parse(pendingPreferences));
-        await AsyncStorage.removeItem(
-          `kouponly.user.${user.id}.preferences.pending.v1`,
-        );
-        pendingPreferences = null;
-      } catch {}
-    if (!isCurrent()) return;
-    const [pref, row] = await Promise.all([fetchPreferences(), fetchProfile()]);
+    let row: Awaited<ReturnType<typeof fetchProfile>>;
+    try {
+      row = await fetchProfile(user.id);
+    } catch (error) {
+      if (isCurrent()) setFailedOwner(user.id);
+      throw error;
+    }
     if (!isCurrent()) return;
     const next = {
       full_name:
@@ -149,22 +175,20 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       avatar_edit_used: row?.avatar_edit_used ?? false,
     };
     // A damaged local draft must not prevent the server profile from loading.
-    let draft: Partial<Profile> = {}, preferenceDraft: Partial<Preferences> = {};
+    let draft: Partial<Profile> = {};
     try { if (pendingProfile) draft = JSON.parse(pendingProfile); } catch {}
-    try { if (pendingPreferences) preferenceDraft = JSON.parse(pendingPreferences); } catch {}
     setProfile({ ...next, ...draft });
-    if (pendingPreferences) setPreferences({ ...defaults, ...preferenceDraft });
-    else if (pref)
-      setPreferences({
-        offer_alerts: pref.offer_alerts,
-        location: pref.location,
-        language: pref.language,
-      });
-    const avatar = next.avatar_path ? await signedUrl("avatars", next.avatar_path).catch(() => null) : null;
-    if (isCurrent()) setAvatarUrl(avatar);
+    setLoadedOwner(user.id);
+    const avatarTask = next.avatar_path ? signedUrl("avatars", next.avatar_path).catch(() => null) : Promise.resolve(null);
+    await Promise.all([
+      preferenceTask,
+      avatarTask.then(avatar => {
+        if (isCurrent()) setAvatarUrl(avatar);
+      }),
+    ]);
   }, [user?.id]);
   useEffect(() => {
-    setProfile(emptyProfile);setPreferences(defaults);setAvatarUrl(null);
+    setLoadedOwner(undefined);setFailedOwner(undefined);setProfile(emptyProfile);setPreferences(defaults);setAvatarUrl(null);
     setUploading(false);setProgress(0);
     void refresh().catch(() => {});
     return () => { ++request.current;uploadTask.current?.cancel();uploadTask.current=null; };
@@ -230,9 +254,11 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id, profile.avatar_path]);
   const value = useMemo(
     () => ({
-      profile,
-      preferences,
-      avatarUrl,
+      profile: user && loadedOwner === user.id ? profile : emptyProfile,
+      profileLoading: !!user && loadedOwner !== user.id && failedOwner !== user.id,
+      profileError: !!user && loadedOwner !== user.id && failedOwner === user.id,
+      preferences: user && loadedOwner === user.id ? preferences : defaults,
+      avatarUrl: user && loadedOwner === user.id ? avatarUrl : null,
       uploading,
       progress,
       refresh,
@@ -241,7 +267,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       chooseAvatar,
     }),
     [
-      profile,
+      user?.id, loadedOwner, failedOwner, profile,
       preferences,
       avatarUrl,
       uploading,

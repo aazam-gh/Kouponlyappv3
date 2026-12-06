@@ -5,13 +5,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import NewDealListCard from '@/components/opportunities/NewDealListCard';
 import { HeaderIconButton } from '@/components/navigation/AppHeader';
 import { useAppTheme } from '@/context/AppThemeContext';
-import { useCatalogue } from '@/lib/catalogue';
+import { CatalogueNotice, useCatalogue } from '@/lib/catalogue';
 import { deals, type Deal } from '@/lib/data';
 import { searchVendors } from '@/lib/vendor-search';
 import { F } from '@/lib/theme';
@@ -28,7 +28,7 @@ export default function KouponlySearchScreen() {
   const { status, revision, refresh } = useCatalogue();
   const [input, setInput] = React.useState(typeof q === 'string' ? q : '');
   const [committed, setCommitted] = React.useState(typeof q === 'string' ? q.trim().toLocaleLowerCase() : '');
-  const inputRef = React.useRef<TextInput>(null);
+  const inputRef = React.useRef<TextInputInstance>(null);
 
   React.useEffect(() => {
     const next = typeof q === 'string' ? q : '';
@@ -58,9 +58,10 @@ export default function KouponlySearchScreen() {
       </View>
     </View>
 
-    <Animated.View entering={CONTENT_ENTER} style={{ flex: 1 }}>{status === 'loading' && !deals.length ? <View style={s.center}><ActivityIndicator size="large" color={theme.brand} /></View> : !committed ? <View style={s.center}><EmptyState icon="search-outline" title={t('search_offers_empty_title')} body={t('search_offers_empty_hint')} color={theme} /></View> : noMatches ? <FlatList
+    <Animated.View entering={CONTENT_ENTER} style={{ flex: 1 }}>{!committed ? <View style={s.center}><EmptyState icon="search-outline" title={t('search_offers_empty_title')} body={t('search_offers_empty_hint')} color={theme} /></View> : status === 'loading' && !deals.length ? <View style={s.center}><ActivityIndicator size="large" color={theme.brand} /></View> : status === 'offline' && !deals.length ? <CatalogueNotice /> : noMatches ? <FlatList
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      initialNumToRender={5}
       data={recommendations}
       keyExtractor={item => String(item.vendorId || item.id)}
       numColumns={1}
@@ -76,9 +77,11 @@ export default function KouponlySearchScreen() {
         <ScalePressable style={s.tryAnother} onPress={tryAnother}><Ionicons name="refresh-outline" size={16} color={theme.brand} /><Text style={[s.tryAnotherText, { color: theme.brand }]}>{t('search_try_another')}</Text></ScalePressable>
         {recommendations.length ? <Text style={[s.recommendationsTitle, { color: theme.text, alignSelf: 'flex-start' }]}>{t('search_recommendations_title')}</Text> : null}
       </View>}
-    /> : status === 'loading' && !results.length ? <View style={s.center}><ActivityIndicator size="large" color={theme.brand} /></View> : results.length ? <FlatList
+    /> : <FlatList
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      initialNumToRender={5}
+      maxToRenderPerBatch={5}
       data={results}
       keyExtractor={item => String(item.vendorId || item.id)}
       numColumns={1}
@@ -88,7 +91,7 @@ export default function KouponlySearchScreen() {
       onRefresh={() => void refresh()}
       refreshing={status === 'loading'}
       ListHeaderComponent={<View style={s.resultCountRow}><Text style={[s.resultCount, { color: theme.mutedText }]}>{t('search_results_count', { count: results.length })}</Text></View>}
-    /> : <View style={s.center}><EmptyState icon="search-outline" title={t('search_offers_empty_title')} body={t('search_offers_empty_hint')} color={theme} /></View>}
+    />}
     </Animated.View>
   </SafeAreaView>;
 }

@@ -42,6 +42,19 @@ jest.mock("expo-blur", () => {
   return { BlurView: ({ children, ...props }: any) => React.createElement(View, props, children) };
 });
 jest.mock("expo-haptics",()=>({selectionAsync:jest.fn(),impactAsync:jest.fn(),notificationAsync:jest.fn(),ImpactFeedbackStyle:{Light:"Light"},NotificationFeedbackType:{Success:"Success",Warning:"Warning",Error:"Error"}}));
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: { HIGH: 4 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ status: "denied", canAskAgain: false })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: "denied", canAskAgain: false })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExpoPushToken[test]" })),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  clearLastNotificationResponseAsync: jest.fn(async () => {}),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+}));
 jest.mock("expo-router", () => { const router={push:jest.fn(),replace:jest.fn(),back:jest.fn()}; return { router, useRouter:()=>router, useIsFocused:()=>true, useNavigation:()=>({addListener:jest.fn(()=>jest.fn())}), useLocalSearchParams:jest.fn(()=>({})), useFocusEffect:(callback:any)=>require("react").useEffect(callback,[callback]), Link:require("react-native").Text }; });
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("lucide-react-native", () => {

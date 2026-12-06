@@ -21,12 +21,14 @@
     },
     "android": {
       "package": "com.kouponly.app",
+      "googleServicesFile": "./google-services.json",
       "icon": "./assets/images/android-adaptive-icon-safe.png",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-adaptive-icon-safe.png"
       },
       "predictiveBackGestureEnabled": true,
+      "allowBackup": false,
       "config": {
         "googleMaps": {
           "apiKey": ""
@@ -53,19 +55,23 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Kouponly uses your location to show nearby campus partners."
+          "locationWhenInUsePermission": "Kouponly uses your location to show nearby campus partners.",
+          "motionUsagePermission": false
         }
       ],
       [
         "expo-image-picker",
         {
           "photosPermission": "Kouponly uses your photo library to attach your student ID.",
-          "cameraPermission": "Kouponly uses the camera to attach your student ID.",
+          "cameraPermission": false,
           "microphonePermission": false
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-localization"
+      "expo-localization",
+      "expo-asset",
+      "expo-font",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true

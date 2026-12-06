@@ -6,7 +6,7 @@ import { ThemeProvider } from '../lib/theme';
 import { fetchCloudCatalogue } from '../lib/backend';
 import { fixture, clearFixture } from '../test/catalogue-fixture';
 import { deals } from '../lib/data';
-import { queryClient } from '../utils/queryClient';
+import { queryClient, queryKeys } from '../utils/queryClient';
 
 jest.mock('../lib/backend',()=>({...jest.requireActual('../lib/backend'),fetchCloudCatalogue:jest.fn(),subscribeToCatalogue:()=>({unsubscribe:jest.fn()})}));
 const mockFetch = fetchCloudCatalogue as jest.Mock;
@@ -52,4 +52,21 @@ it('does not load the marketplace until a consumer requests it', async () => {
   await view.rerender(<ThemeProvider><CatalogueProvider><Probe enabled /></CatalogueProvider></ThemeProvider>);
   await waitFor(() => expect(view.getByText('cloud')).toBeTruthy());
   expect(mockFetch).toHaveBeenCalledTimes(1);
+});
+
+it('reuses a fresh marketplace response when the next screen starts the catalogue', async () => {
+  queryClient.setQueryData(queryKeys.catalogueHome(), { ...empty, ...fixture() });
+  const view = await screen();
+  await view.findByText('cloud');
+  expect(deals[0]?.name).toBe('Test Kitchen');
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it('refreshes a cached marketplace response past an offer validity change', async () => {
+  queryClient.setQueryData(queryKeys.catalogueHome(), { ...empty, ...fixture(), nextValidityChangeAt: Date.now() - 1 });
+  mockFetch.mockResolvedValueOnce(empty);
+  const view = await screen();
+  await view.findByText('cloud');
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  expect(deals).toEqual([]);
 });

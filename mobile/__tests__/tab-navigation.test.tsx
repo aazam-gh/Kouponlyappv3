@@ -10,7 +10,7 @@ const mockTabs = jest.fn();
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => require('react').createElement(require('react-native').Text, { testID: 'destination' }, href),
 }));
-jest.mock('expo-router/unstable-native-tabs', () => {
+jest.mock('expo-router/native-tabs', () => {
   const Trigger = Object.assign(() => null, { Label: () => null, Icon: () => null });
   return { NativeTabs: Object.assign((props: any) => { mockTabs(props); return null; }, { Trigger }) };
 });

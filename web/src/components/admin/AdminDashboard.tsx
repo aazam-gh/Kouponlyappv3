@@ -55,29 +55,29 @@ export function AdminDashboard() {
         ].map(([label, value]) => <Card key={label}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{value}</p>{label === 'Transaction volume' && <p className="mt-1 text-xs text-muted-foreground">Amount paid after discounts</p>}</CardContent></Card>)}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
-        <ChartCard title="Transaction Volume" description="Completed transaction value paid after discounts, in rupees.">
+        <ChartCard title="Transaction Volume">
           <ResponsiveContainer width="100%" height="100%"><LineChart data={data.monthly}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" tickFormatter={monthLabel} /><YAxis tickFormatter={v => `₹${Number(v).toLocaleString('en-IN')}`} /><Tooltip labelFormatter={v => monthLabel(String(v))} formatter={v => money(Number(v))} /><Line type="monotone" dataKey="volume" name="Amount paid" stroke="#18B852" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Redemption Trend" description="Coupons redeemed over the selected period.">
+        <ChartCard title="Redemption Trend">
           <ResponsiveContainer width="100%" height="100%"><LineChart data={data.monthly}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" tickFormatter={monthLabel} /><YAxis allowDecimals={false} /><Tooltip labelFormatter={v => monthLabel(String(v))} /><Line type="monotone" dataKey="redemptions" name="Redemptions" stroke="#5595e8" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Student Growth" description="Student accounts created each month.">
+        <ChartCard title="Student Growth">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={data.monthly}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" tickFormatter={monthLabel} /><YAxis allowDecimals={false} /><Tooltip labelFormatter={v => monthLabel(String(v))} /><Bar dataKey="students" name="Students joined" fill="#18B852" radius={[4,4,0,0]} /></BarChart></ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Vendor Growth" description="Vendor accounts created each month.">
+        <ChartCard title="Vendor Growth">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={data.monthly}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" tickFormatter={monthLabel} /><YAxis allowDecimals={false} /><Tooltip labelFormatter={v => monthLabel(String(v))} /><Bar dataKey="vendors" name="Vendors joined" fill="#8e70d6" radius={[4,4,0,0]} /></BarChart></ResponsiveContainer>
         </ChartCard>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
-        <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">Vendor Performance</h2><p className="mb-4 mt-1 text-sm text-muted-foreground">Ranked by redemptions · {selectedRange}</p>{data.topVendors.length ? <div className="h-[320px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.topVendors} layout="vertical" margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} /><XAxis type="number" /><YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} /><Tooltip formatter={(v, name) => name === 'Transaction volume' ? money(Number(v)) : v} /><Bar dataKey="redemptions" name="Redemptions" fill="#18B852" radius={[0,4,4,0]} /><Bar dataKey="volume" name="Transaction volume" fill="#7ab7ef" radius={[0,4,4,0]} /></BarChart></ResponsiveContainer></div> : <Empty />}</section>
+        <section className="rounded-xl border bg-white p-5"><h2 className="mb-4 font-semibold">Vendor Performance</h2>{data.topVendors.length ? <div className="h-[320px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.topVendors} layout="vertical" margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} /><XAxis type="number" /><YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} /><Tooltip formatter={(v, name) => name === 'Transaction volume' ? money(Number(v)) : v} /><Bar dataKey="redemptions" name="Redemptions" fill="#18B852" radius={[0,4,4,0]} /><Bar dataKey="volume" name="Transaction volume" fill="#7ab7ef" radius={[0,4,4,0]} /></BarChart></ResponsiveContainer></div> : <Empty />}</section>
         <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">Most Redeemed Offers</h2><p className="mb-4 mt-1 text-sm text-muted-foreground">Highest redemption count · {selectedRange}</p>{data.topOffers.length ? <ol className="divide-y">{data.topOffers.map((offer, i) => <li key={`${offer.id}-${i}`} className="flex items-center gap-3 py-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{i + 1}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{offer.offer || 'Unnamed offer'}</span><span className="block truncate text-xs text-muted-foreground">{offer.vendor}</span></span><span className="whitespace-nowrap text-sm tabular-nums">{offer.redemptions.toLocaleString('en-IN')}</span></li>)}</ol> : <Empty />}</section>
       </div>
     </> : null}
   </main>
 }
 
-function ChartCard({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  return <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{description}</p><div className="mt-4 h-[270px]">{children}</div></section>
+function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="rounded-xl border bg-white p-5"><h2 className="mb-4 font-semibold">{title}</h2><div className="h-[270px]">{children}</div></section>
 }
 
 function Empty() { return <p className="rounded-lg bg-muted/50 p-8 text-center text-sm text-muted-foreground">No activity for this period.</p> }

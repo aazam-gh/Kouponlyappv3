@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRef, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { RemoteImage } from '@/components/RemoteImage';
@@ -13,7 +13,7 @@ export function VendorMenu({ images, vendorName, onClose }: { images: string[]; 
   const { reduceMotion } = useMotionPreferences();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, images.length - 1);
 

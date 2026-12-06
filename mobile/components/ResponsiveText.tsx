@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, type ComponentRef } from 'react';
 import { Text, type TextProps } from 'react-native';
 
 import { getTextVariantStyle, type TextVariant } from '../constants/Typography';
@@ -9,7 +9,7 @@ type ResponsiveTextProps = TextProps & {
   minimumFontScale?: number;
 };
 
-const ResponsiveText = forwardRef<Text, ResponsiveTextProps>(function ResponsiveText(
+const ResponsiveText = forwardRef<ComponentRef<typeof Text>, ResponsiveTextProps>(function ResponsiveText(
   {
     children,
     style,

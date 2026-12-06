@@ -23,9 +23,10 @@ type Props = {
     onRetry?: () => void;
     onContentLayout?: () => void;
     onCategoryPress?: (category: CategoryItem) => void;
+    onCategoryPressIn?: () => void;
 };
 
-export default function CategoryGrid({ categories, loading, error, onRetry, onContentLayout, onCategoryPress }: Props) {
+export default function CategoryGrid({ categories, loading, error, onRetry, onContentLayout, onCategoryPress, onCategoryPressIn }: Props) {
     const router = useRouter();
     const { t } = useTranslation();
     const { width, height } = useWindowDimensions();
@@ -47,6 +48,7 @@ export default function CategoryGrid({ categories, loading, error, onRetry, onCo
             key={item.id}
             style={[styles.categoryItem, { width: itemWidth }]}
             onPress={() => openCategory(item)}
+            onPressIn={onCategoryPressIn}
             activeOpacity={0.78}
             accessibilityRole="button"
             accessibilityLabel={item.name}

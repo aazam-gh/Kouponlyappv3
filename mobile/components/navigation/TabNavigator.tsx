@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { type Ref } from 'react';
-import { StyleSheet, type View } from 'react-native';
+import { StyleSheet, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_BASE_HEIGHT } from '../../constants/Layout';
 import { useAppLocale } from '../../context/LocaleContext';
@@ -32,7 +32,7 @@ function TabContent() {
     screenListeners={{ tabPress: () => requestAnimationFrame(triggerSubtleHaptic) }}
     screenOptions={{
       animation: 'none',
-      tabBarButton: ({ ref, ...props }) => <ScalePressable {...props} ref={ref as Ref<View>} pressedScale={1} />,
+      tabBarButton: ({ ref, ...props }) => <ScalePressable {...props} ref={ref as Ref<ViewInstance>} pressedScale={1} />,
       tabBarActiveTintColor: theme.brand,
       tabBarInactiveTintColor: theme.iconMuted,
       tabBarStyle: {
@@ -58,7 +58,7 @@ function TabContent() {
       <Tabs.Screen key={screen.name} name={screen.name} options={{
         title: screen.title,
         headerShown: false,
-        tabBarIcon: ({ focused, color }) => <Ionicons name={(focused ? screen.icon : screen.outlineIcon) as any} size={24} color={color} />,
+        tabBarIcon: ({ focused }) => <Ionicons name={(focused ? screen.icon : screen.outlineIcon) as any} size={24} color={focused ? theme.brand : theme.iconMuted} />,
       }} />
     ))}
     <Tabs.Screen name="map" options={{ href: null, headerShown: false, tabBarItemStyle: styles.hidden }} />

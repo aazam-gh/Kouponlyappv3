@@ -17,6 +17,7 @@ import {
     HOME_SECTION_TOP_SPACING,
 } from './layout';
 import HomeSectionHeading from './HomeSectionHeading';
+import { prepareVendorDetail } from '@/utils/vendorQueries';
 
 type BrandItem = HomeBrandItem;
 
@@ -35,6 +36,7 @@ function BrandRow({
     const renderBrand = (brand: BrandItem) => (
         <ScalePressable
             style={styles.brandItem}
+            onPressIn={() => prepareVendorDetail(brand.vendorId, { name: brand.name, logo: brand.logoUrl })}
             onPress={() => onPressBrand(brand)}
             hitSlop={8}
             accessibilityRole="button"
@@ -99,6 +101,7 @@ export default function BrandGrid({ previews }: { previews?: HomeBrandItem[] }) 
         const vendorId = brand.vendorId?.trim();
         if (!vendorId) return;
 
+        prepareVendorDetail(vendorId, { name: brand.name, logo: brand.logoUrl });
         triggerSubtleHaptic();
         router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendorId } } as any);
     };

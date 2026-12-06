@@ -22,8 +22,9 @@ import { useAppLocale } from '@/context/LocaleContext';
 import { Colors } from '@/constants/Colors';
 import { MAP_PANEL_TAB_BAR_GAP, TAB_BAR_BASE_HEIGHT } from '@/constants/Layout';
 import { distanceBetweenKm } from '@/lib/vendor-distance';
+import { prepareVendorDetail } from '@/utils/vendorQueries';
 
-const DEFAULT_LOCATION = { latitude: 9.9932, longitude: 76.3576 };
+const DEFAULT_REGION = { latitude: 9.9932, longitude: 76.3576, latitudeDelta: 0.03, longitudeDelta: 0.03 };
 const MARKER_COLORS = { food: '#FF7A00', cafe: '#A66A2C', gym: '#246BFE', salon: '#D93D8B', services: '#5856D6', other: '#6C63FF', deal: '#111111', xcard: Colors.brandGreen };
 type LocatedVendor = VendorMapLocation & { latitude: number; longitude: number };
 type MapPointProps = { id: string };
@@ -50,7 +51,7 @@ export default function KouponlyMapScreen() {
   const mapRef = React.useRef<MapView | null>(null);
   const mapReady = React.useRef(false);
   const pendingInitialRegion = React.useRef<Region | null>(null);
-  const [region, setRegion] = React.useState<Region>({ ...DEFAULT_LOCATION, latitudeDelta: 0.03, longitudeDelta: 0.03 });
+  const [region, setRegion] = React.useState<Region>(DEFAULT_REGION);
   const [userLocation, setUserLocation] = React.useState<{ latitude: number; longitude: number } | null>(null);
   const [locations, setLocations] = React.useState<LocatedVendor[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -64,7 +65,7 @@ export default function KouponlyMapScreen() {
   const savedPending = authLoading || Boolean(user && savedVendors?.owner !== user.id);
   const fetchedMapKey = React.useRef('');
   const fetchTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const focusInitialized = React.useRef(false);
+  const hasInteracted = React.useRef(false);
   const boundsFor = (mapRegion: Region) => ({
     south: mapRegion.latitude - mapRegion.latitudeDelta / 2,
     north: mapRegion.latitude + mapRegion.latitudeDelta / 2,
@@ -79,37 +80,46 @@ export default function KouponlyMapScreen() {
       const rows = await fetchVendorMapLocations(query.trim() || undefined, query.trim() ? undefined : boundsFor(nextRegion));
       const valid = rows.filter((row): row is LocatedVendor => Number.isFinite(row.latitude) && Number.isFinite(row.longitude));
       setLocations(previous => Array.from(new Map([...previous, ...valid].map(item => [`${item.vendorId}:${item.locationId}`, item])).values()));
-      setMessage('');
+      if (fetchedMapKey.current === key) setMessage('');
       return valid;
     } catch (error) {
-      fetchedMapKey.current = '';
-      setMessage(error instanceof Error ? error.message : 'Partner locations could not be loaded.');
+      if (fetchedMapKey.current === key) {
+        fetchedMapKey.current = '';
+        setMessage(error instanceof Error ? error.message : 'Partner locations could not be loaded.');
+        setLoading(false);
+      }
       return [];
     } finally {
-      setLoading(false);
+      if (fetchedMapKey.current === key) setLoading(false);
     }
   }, [query]);
+  const initialFetch = React.useRef(fetchMap);
+  const motion = React.useRef(reduceMotion);
+  motion.current = reduceMotion;
   React.useEffect(() => {
     let active = true;
-    if (focusInitialized.current) return;
-    focusInitialized.current = true;
+    void initialFetch.current(DEFAULT_REGION);
     void (async () => {
-      let initialRegion = region;
       try {
         const permission = await Location.getForegroundPermissionsAsync();
-        if (permission.status === 'granted') {
-          const position = await getCurrentPosition();
-          initialRegion = { latitude: position.coords.latitude, longitude: position.coords.longitude, latitudeDelta: 0.03, longitudeDelta: 0.03 };
-          setRegion(initialRegion);
-          setUserLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
-          if (mapReady.current) mapRef.current?.animateToRegion(initialRegion, reduceMotion ? 0 : 300);
-          else pendingInitialRegion.current = initialRegion;
-        }
-      } catch { /* Keep Rajagiri as the initial region when location is unavailable. */ }
-      if (active) void fetchMap(initialRegion);
+        if (!active || permission.status !== 'granted') return;
+        const { coords } = await getCurrentPosition();
+        if (!active) return;
+        const center = { latitude: coords.latitude, longitude: coords.longitude };
+        setUserLocation(center);
+        if (hasInteracted.current) return;
+        const initialRegion = { ...DEFAULT_REGION, ...center };
+        setRegion(initialRegion);
+        void initialFetch.current(initialRegion);
+        if (mapReady.current) mapRef.current?.animateToRegion(initialRegion, motion.current ? 0 : 300);
+        else pendingInitialRegion.current = initialRegion;
+      } catch { /* Keep the initial map usable when location is unavailable. */ }
     })();
-    return () => { active = false; };
-  }, [fetchMap]);
+    return () => {
+      active = false;
+      if (fetchTimer.current) clearTimeout(fetchTimer.current);
+    };
+  }, []);
   React.useEffect(() => {
     let active = true;
     if (!user) { setSavedVendors(undefined); return; }
@@ -186,6 +196,7 @@ export default function KouponlyMapScreen() {
   return <View testID="couponly-map-screen" style={[s.root, { backgroundColor: '#8DDCF0' }]}>
     <MapView
       ref={mapRef}
+      onPanDrag={() => { hasInteracted.current = true; }}
       style={StyleSheet.absoluteFill}
           initialRegion={region}
       onMapReady={() => {
@@ -214,7 +225,7 @@ export default function KouponlyMapScreen() {
     <SafeAreaView edges={['top']} pointerEvents="box-none" style={s.overlay}>
       <View style={[s.search, { backgroundColor: C.card, borderColor: BorderPalette.border, flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
         <Ionicons name="search" size={20} color={C.muted} />
-        <TextInput testID="map-search" accessibilityLabel={'Search partners on map'} value={query} onChangeText={setQuery} onSubmitEditing={() => { submitSearch(); void refreshSearch(); }} placeholder={t('search_placeholder')} placeholderTextColor={C.muted} returnKeyType="search" style={[s.input, { color: C.ink, textAlign: isRTL ? 'right' : 'left', writingDirection: isRTL ? 'rtl' : 'ltr' }]} />
+        <TextInput testID="map-search" accessibilityLabel={'Search partners on map'} value={query} onChangeText={value => { hasInteracted.current = true; setQuery(value); }} onSubmitEditing={() => { submitSearch(); void refreshSearch(); }} placeholder={t('search_placeholder')} placeholderTextColor={C.muted} returnKeyType="search" style={[s.input, { color: C.ink, textAlign: isRTL ? 'right' : 'left', writingDirection: isRTL ? 'rtl' : 'ltr' }]} />
         {query ? <ScalePressable accessibilityLabel="Clear search" onPress={() => setQuery('')}><Ionicons name="close-circle" size={18} color={C.muted} /></ScalePressable> : null}
       </View>
       {loading ? <View style={[s.searchEmpty, { backgroundColor: C.card }]}><ActivityIndicator color={C.lime} /><Text style={[s.statusText, { color: C.ink }]}>{t('map_loading')}</Text></View> : null}
@@ -231,7 +242,7 @@ export default function KouponlyMapScreen() {
       <View style={s.offerPill}><Ionicons name="pricetag" size={14} color={C.lime}/><Text numberOfLines={1} style={[s.offerText,{color:C.ink}]}>{selected.offer}</Text></View>
       {userLocation ? <View style={s.distanceRow}><Ionicons name="navigate-outline" size={14} color={C.muted}/><Text style={[s.placeInfo,{color:C.muted,marginTop:0}]}>{distanceBetweenKm(userLocation, selected).toFixed(2)} km</Text></View> : null}
       {selected.phoneNumber ? <ScalePressable onPress={() => void Linking.openURL(`tel:${selected.phoneNumber!.replace(/[^\d+]/g,'')}`)} style={s.phonePill}><Ionicons name="call-outline" size={14} color={C.lime}/><Text style={[s.placeInfo,{color:C.ink}]}>{selected.phoneNumber}</Text></ScalePressable>:null}
-      <View style={s.calloutActions}><ScalePressable disabled={savedPending} accessibilityLabel={savedPending ? t("state_loading_title") : savedVendorIds.includes(selected.vendorId) ? 'Remove saved partner' : 'Save partner'} onPress={() => void toggleSaved(selected)} style={[s.calloutIcon, savedVendorIds.includes(selected.vendorId) && { backgroundColor: C.lime }]}>{savedPending ? <ActivityIndicator color={C.lime} /> : <Ionicons name={savedVendorIds.includes(selected.vendorId) ? 'bookmark' : 'bookmark-outline'} size={18} color={savedVendorIds.includes(selected.vendorId) ? C.inkOnAccent : C.lime}/>}</ScalePressable><ScalePressable onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: selected.vendorId, branch: selected.locationId } } as any)} style={s.viewButton}><Ionicons name="storefront-outline" size={16} color={C.ink}/><Text style={[s.action,{color:C.ink}]}>{t('map_callout_view')}</Text></ScalePressable><ScalePressable onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`)} style={s.directionsButton}><Ionicons name="navigate" size={16} color={C.inkOnAccent}/><Text style={[s.action,{color:C.inkOnAccent}]}>{t('map_callout_directions')}</Text></ScalePressable></View>
+      <View style={s.calloutActions}><ScalePressable disabled={savedPending} accessibilityLabel={savedPending ? t("state_loading_title") : savedVendorIds.includes(selected.vendorId) ? 'Remove saved partner' : 'Save partner'} onPress={() => void toggleSaved(selected)} style={[s.calloutIcon, savedVendorIds.includes(selected.vendorId) && { backgroundColor: C.lime }]}>{savedPending ? <ActivityIndicator color={C.lime} /> : <Ionicons name={savedVendorIds.includes(selected.vendorId) ? 'bookmark' : 'bookmark-outline'} size={18} color={savedVendorIds.includes(selected.vendorId) ? C.inkOnAccent : C.lime}/>}</ScalePressable><ScalePressable onPressIn={() => prepareVendorDetail(selected.vendorId, selected)} onPress={() => { prepareVendorDetail(selected.vendorId, selected); router.push({ pathname: '/kouponly/vendor/[id]', params: { id: selected.vendorId, branch: selected.locationId } } as any); }} style={s.viewButton}><Ionicons name="storefront-outline" size={16} color={C.ink}/><Text style={[s.action,{color:C.ink}]}>{t('map_callout_view')}</Text></ScalePressable><ScalePressable onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`)} style={s.directionsButton}><Ionicons name="navigate" size={16} color={C.inkOnAccent}/><Text style={[s.action,{color:C.inkOnAccent}]}>{t('map_callout_directions')}</Text></ScalePressable></View>
     </Animated.View> : null}
   </View>;
 }

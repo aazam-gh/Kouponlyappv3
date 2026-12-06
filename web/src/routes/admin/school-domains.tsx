@@ -22,7 +22,8 @@ function SchoolDomains() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['school-domains'] })
   const add = useMutation({ mutationFn: async (value: string) => {
     const { error } = await supabase.from('kouponly_school_email_domains').insert({ domain: value })
-    if (error) throw error
+    if (error?.code === '23505') throw new Error('This access rule already exists. If it’s inactive, enable it in the list.')
+    if (error) throw new Error(error.message)
   }, onSuccess: () => { setDomain(''); toast.success('Access rule added'); void refresh() }, onError: e => toast.error(e instanceof Error ? e.message : 'Could not add access rule') })
   const update = useMutation({ mutationFn: async ({ value, active }: { value: string; active: boolean }) => {
     const { error } = await supabase.from('kouponly_school_email_domains').update({ active, updated_at: new Date().toISOString() }).eq('domain', value)

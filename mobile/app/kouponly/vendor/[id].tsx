@@ -1,21 +1,21 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { fetchVendorDeal } from '@/lib/backend';
 import { useCatalogue } from '@/lib/catalogue';
 import { deals } from '@/lib/data';
 import DealDetail from '@/app/deal/[id]';
 import { StateSurface } from '@/components/StateSurface';
+import { vendorDetailOptions, vendorPreviewKey, type VendorPreview } from '@/utils/vendorQueries';
 
 function VendorFromCloud({ id }: { id: string }) {
-  const vendor = useQuery({
-    queryKey: ['vendor-detail', id],
-    queryFn: () => fetchVendorDeal(id),
-    staleTime: 0,
-    refetchOnMount: true,
-  });
-  if (vendor.data) return <DealDetail loadedDeal={vendor.data} />;
-  if (vendor.isPending) return <StateSurface kind="loading" />;
-  if (vendor.isError) return <StateSurface kind="error" onRetry={() => void vendor.refetch()} />;
+  const preview = useQueryClient().getQueryData<VendorPreview>(vendorPreviewKey(id));
+  const vendor = useQuery(vendorDetailOptions(id));
+  const pending = vendor.isPending
+    ? <StateSurface kind="loading" compact={!!preview} />
+    : <StateSurface kind="error" compact={!!preview} onRetry={() => void vendor.refetch()} />;
+  if (vendor.data || (preview && (vendor.isPending || vendor.isError))) {
+    return <DealDetail loadedDeal={vendor.data ?? undefined} preview={preview} pendingVendor={pending} />;
+  }
+  if (vendor.isPending || vendor.isError) return pending;
   return <StateSurface kind="not-found" title="Partner unavailable" message="This vendor is no longer available. Return to Home to keep browsing." />;
 }
 

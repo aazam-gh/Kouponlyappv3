@@ -6,11 +6,38 @@ import ts from 'typescript'
 
 function load(relativePath, dependencies) {
   const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } })
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } })
   const context = { exports: {}, require: name => dependencies[name] }
   vm.runInNewContext(outputText, context)
   return context.exports
 }
+
+test('adding an existing school domain explains how to enable the rule', async () => {
+  const mutations = []
+  const toasts = []
+  const { Route } = load('../src/routes/admin/school-domains.tsx', {
+    '@tanstack/react-router': { createFileRoute: () => options => options },
+    '@tanstack/react-query': {
+      useMutation: options => { mutations.push(options); return {} },
+      useQuery: () => ({ isPending: true }),
+      useQueryClient: () => ({}),
+    },
+    react: { useState: value => [value] },
+    'react/jsx-runtime': { jsx() {}, jsxs() {} },
+    '@/components/ui/button': {},
+    '@/components/ui/input': {},
+    '@/components/ui/switch': {},
+    '@/lib/supabase': { supabase: { from: () => ({ insert: async () => ({ error: { code: '23505' } }) }) } },
+    sonner: { toast: { error: message => toasts.push(message) } },
+  })
+  Route.component()
+  const [add] = mutations
+  await assert.rejects(add.mutationFn('theschooloffuture.org'), error => {
+    add.onError(error)
+    return /already exists/.test(error.message)
+  })
+  assert.match(toasts[0], /enable it in the list/)
+})
 
 test('the vendor chart keeps earlier activity when only the end date is set', async () => {
   const points = [

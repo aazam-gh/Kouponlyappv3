@@ -53,6 +53,7 @@ import { Route as AdminVendorsVendorIdSettingsIndexRouteImport } from './routes/
 import { Route as AdminVendorsVendorIdSettingsOffersRouteImport } from './routes/admin/vendors/$vendorId.settings.offers'
 import { Route as AdminVendorsVendorIdSettingsLocationRouteImport } from './routes/admin/vendors/$vendorId.settings.location'
 import { Route as AdminVendorsVendorIdSettingsInvoicesRouteImport } from './routes/admin/vendors/$vendorId.settings.invoices'
+import { Route as AdminVendorsVendorIdSettingsCredentialsRouteImport } from './routes/admin/vendors/$vendorId.settings.credentials'
 import { Route as AdminVendorsVendorIdSettingsBrandingRouteImport } from './routes/admin/vendors/$vendorId.settings.branding'
 import { Route as AdminVendorsVendorIdSettingsAccountManagerRouteImport } from './routes/admin/vendors/$vendorId.settings.account-manager'
 
@@ -323,6 +324,12 @@ const AdminVendorsVendorIdSettingsInvoicesRoute =
     path: '/invoices',
     getParentRoute: () => AdminVendorsVendorIdSettingsRoute,
   } as any)
+const AdminVendorsVendorIdSettingsCredentialsRoute =
+  AdminVendorsVendorIdSettingsCredentialsRouteImport.update({
+    id: '/credentials',
+    path: '/credentials',
+    getParentRoute: () => AdminVendorsVendorIdSettingsRoute,
+  } as any)
 const AdminVendorsVendorIdSettingsBrandingRoute =
   AdminVendorsVendorIdSettingsBrandingRouteImport.update({
     id: '/branding',
@@ -378,6 +385,7 @@ export interface FileRoutesByFullPath {
   '/admin/cms/universities/': typeof AdminCmsUniversitiesIndexRoute
   '/admin/vendors/$vendorId/settings/account-manager': typeof AdminVendorsVendorIdSettingsAccountManagerRoute
   '/admin/vendors/$vendorId/settings/branding': typeof AdminVendorsVendorIdSettingsBrandingRoute
+  '/admin/vendors/$vendorId/settings/credentials': typeof AdminVendorsVendorIdSettingsCredentialsRoute
   '/admin/vendors/$vendorId/settings/invoices': typeof AdminVendorsVendorIdSettingsInvoicesRoute
   '/admin/vendors/$vendorId/settings/location': typeof AdminVendorsVendorIdSettingsLocationRoute
   '/admin/vendors/$vendorId/settings/offers': typeof AdminVendorsVendorIdSettingsOffersRoute
@@ -422,6 +430,7 @@ export interface FileRoutesByTo {
   '/admin/cms/universities': typeof AdminCmsUniversitiesIndexRoute
   '/admin/vendors/$vendorId/settings/account-manager': typeof AdminVendorsVendorIdSettingsAccountManagerRoute
   '/admin/vendors/$vendorId/settings/branding': typeof AdminVendorsVendorIdSettingsBrandingRoute
+  '/admin/vendors/$vendorId/settings/credentials': typeof AdminVendorsVendorIdSettingsCredentialsRoute
   '/admin/vendors/$vendorId/settings/invoices': typeof AdminVendorsVendorIdSettingsInvoicesRoute
   '/admin/vendors/$vendorId/settings/location': typeof AdminVendorsVendorIdSettingsLocationRoute
   '/admin/vendors/$vendorId/settings/offers': typeof AdminVendorsVendorIdSettingsOffersRoute
@@ -471,6 +480,7 @@ export interface FileRoutesById {
   '/admin/cms/universities/': typeof AdminCmsUniversitiesIndexRoute
   '/admin/vendors/$vendorId/settings/account-manager': typeof AdminVendorsVendorIdSettingsAccountManagerRoute
   '/admin/vendors/$vendorId/settings/branding': typeof AdminVendorsVendorIdSettingsBrandingRoute
+  '/admin/vendors/$vendorId/settings/credentials': typeof AdminVendorsVendorIdSettingsCredentialsRoute
   '/admin/vendors/$vendorId/settings/invoices': typeof AdminVendorsVendorIdSettingsInvoicesRoute
   '/admin/vendors/$vendorId/settings/location': typeof AdminVendorsVendorIdSettingsLocationRoute
   '/admin/vendors/$vendorId/settings/offers': typeof AdminVendorsVendorIdSettingsOffersRoute
@@ -520,6 +530,7 @@ export interface FileRouteTypes {
     | '/admin/cms/universities/'
     | '/admin/vendors/$vendorId/settings/account-manager'
     | '/admin/vendors/$vendorId/settings/branding'
+    | '/admin/vendors/$vendorId/settings/credentials'
     | '/admin/vendors/$vendorId/settings/invoices'
     | '/admin/vendors/$vendorId/settings/location'
     | '/admin/vendors/$vendorId/settings/offers'
@@ -564,6 +575,7 @@ export interface FileRouteTypes {
     | '/admin/cms/universities'
     | '/admin/vendors/$vendorId/settings/account-manager'
     | '/admin/vendors/$vendorId/settings/branding'
+    | '/admin/vendors/$vendorId/settings/credentials'
     | '/admin/vendors/$vendorId/settings/invoices'
     | '/admin/vendors/$vendorId/settings/location'
     | '/admin/vendors/$vendorId/settings/offers'
@@ -612,6 +624,7 @@ export interface FileRouteTypes {
     | '/admin/cms/universities/'
     | '/admin/vendors/$vendorId/settings/account-manager'
     | '/admin/vendors/$vendorId/settings/branding'
+    | '/admin/vendors/$vendorId/settings/credentials'
     | '/admin/vendors/$vendorId/settings/invoices'
     | '/admin/vendors/$vendorId/settings/location'
     | '/admin/vendors/$vendorId/settings/offers'
@@ -936,6 +949,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminVendorsVendorIdSettingsInvoicesRouteImport
       parentRoute: typeof AdminVendorsVendorIdSettingsRoute
     }
+    '/admin/vendors/$vendorId/settings/credentials': {
+      id: '/admin/vendors/$vendorId/settings/credentials'
+      path: '/credentials'
+      fullPath: '/admin/vendors/$vendorId/settings/credentials'
+      preLoaderRoute: typeof AdminVendorsVendorIdSettingsCredentialsRouteImport
+      parentRoute: typeof AdminVendorsVendorIdSettingsRoute
+    }
     '/admin/vendors/$vendorId/settings/branding': {
       id: '/admin/vendors/$vendorId/settings/branding'
       path: '/branding'
@@ -956,6 +976,7 @@ declare module '@tanstack/react-router' {
 interface AdminVendorsVendorIdSettingsRouteChildren {
   AdminVendorsVendorIdSettingsAccountManagerRoute: typeof AdminVendorsVendorIdSettingsAccountManagerRoute
   AdminVendorsVendorIdSettingsBrandingRoute: typeof AdminVendorsVendorIdSettingsBrandingRoute
+  AdminVendorsVendorIdSettingsCredentialsRoute: typeof AdminVendorsVendorIdSettingsCredentialsRoute
   AdminVendorsVendorIdSettingsInvoicesRoute: typeof AdminVendorsVendorIdSettingsInvoicesRoute
   AdminVendorsVendorIdSettingsLocationRoute: typeof AdminVendorsVendorIdSettingsLocationRoute
   AdminVendorsVendorIdSettingsOffersRoute: typeof AdminVendorsVendorIdSettingsOffersRoute
@@ -968,6 +989,8 @@ const AdminVendorsVendorIdSettingsRouteChildren: AdminVendorsVendorIdSettingsRou
       AdminVendorsVendorIdSettingsAccountManagerRoute,
     AdminVendorsVendorIdSettingsBrandingRoute:
       AdminVendorsVendorIdSettingsBrandingRoute,
+    AdminVendorsVendorIdSettingsCredentialsRoute:
+      AdminVendorsVendorIdSettingsCredentialsRoute,
     AdminVendorsVendorIdSettingsInvoicesRoute:
       AdminVendorsVendorIdSettingsInvoicesRoute,
     AdminVendorsVendorIdSettingsLocationRoute:

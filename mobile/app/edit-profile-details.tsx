@@ -4,6 +4,7 @@ import UserAvatar from '@/components/UserAvatar';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import React from 'react';
+import { StateSurface } from '@/components/StateSurface';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -21,9 +22,14 @@ const parseDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}
 const formatDate = (value: Date | null) => value ? new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(value) : '';
 
 export default function EditProfileDetailsScreen() {
+  const { user } = useAuth();
+  return <ProfileEditor key={user?.id ?? 'guest'} />;
+}
+
+function ProfileEditor() {
   const { user, loading: authLoading } = useAuth();
   const { reduceMotion } = useMotionPreferences();
-  const { profile, saveProfile, refresh, avatarUrl, chooseAvatar, uploading } = useProfile();
+  const { profile, saveProfile, refresh, avatarUrl, chooseAvatar, uploading, profileLoading, profileError } = useProfile();
   const { theme } = useAppTheme();
   const { isRTL } = useAppLocale();
   const { t } = useTranslation();
@@ -35,21 +41,11 @@ export default function EditProfileDetailsScreen() {
   const [dateDraft, setDateDraft] = React.useState<Date>(dob || DEFAULT_DATE);
   const [showDatePicker, setShowDatePicker] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [loadedRefresh, setLoadedRefresh] = React.useState<typeof refresh>();
-  const loading = authLoading || loadedRefresh !== refresh;
+  const loading = authLoading || profileLoading;
   const [initialDraft, setInitialDraft] = React.useState<{ firstName: string; lastName: string; dob: Date | null; mobile: string } | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<{ firstName?: string; lastName?: string }>({});
   React.useEffect(() => {
-    if (authLoading) return;
-    let active = true;
-    setInitialDraft(null);
-    void refresh().catch(() => {
-      if (active) Alert.alert(t('error'), t('profile_load_failed'));
-    }).finally(() => { if (active) setLoadedRefresh(() => refresh); });
-    return () => { active = false; };
-  }, [authLoading, refresh, t]);
-  React.useEffect(() => {
-    if (loading || initialDraft) return;
+    if (loading || profileError || initialDraft) return;
     const currentNames = profile.full_name.trim().split(/\s+/);
     const next = { firstName: profile.first_name ?? currentNames[0] ?? '', lastName: profile.last_name ?? currentNames.slice(1).join(' '), dob: parseDate(profile.date_of_birth), mobile: profile.mobile };
     setFirstName(next.firstName);
@@ -57,7 +53,7 @@ export default function EditProfileDetailsScreen() {
     setDob(next.dob);
     setMobile(next.mobile);
     setInitialDraft(next);
-  }, [initialDraft, loading, profile.date_of_birth, profile.full_name, profile.first_name, profile.last_name, profile.mobile]);
+  }, [initialDraft, loading, profileError, profile.date_of_birth, profile.full_name, profile.first_name, profile.last_name, profile.mobile]);
   const openDatePicker = () => { setDateDraft(dob || DEFAULT_DATE); setShowDatePicker(true); };
   const exitEditor = () => router.canGoBack() ? router.back() : router.replace('/profile-details' as any);
   const confirmDiscard = () => {
@@ -84,14 +80,14 @@ export default function EditProfileDetailsScreen() {
       if (!user) throw new Error('Sign in to edit your profile.');
       const fullName = `${firstName.trim()} ${lastName.trim()}`;
       await saveProfile({ ...profile, full_name: fullName, first_name: firstName.trim(), last_name: lastName.trim(), date_of_birth: dateValue(dob) || null, mobile: mobile.trim() });
-      await refresh();
+      void refresh().catch(() => {});
       router.replace({ pathname: '/profile-details', params: { updated: '1' } } as any);
     } catch (error) { Alert.alert(t('error'), error instanceof Error ? error.message : t('profile_update_failure')); }
     finally { setSaving(false); }
   };
   return <>
-    <OnboardingScaffold compactContent headerTitle={t('edit_profile_title')} onBack={confirmDiscard} headerAction={{ label: t('cancel'), onPress: confirmDiscard, disabled: saving || uploading }} footer={<OnboardingPrimaryButton label={t('save')} loadingLabel={t('save')} loading={saving} disabled={!user || loading || !initialDraft || uploading} onPress={() => void save()} />}>
-      {loading || !initialDraft ? <ActivityIndicator accessibilityLabel={t('state_loading_title')} size="large" color={theme.brand} style={styles.loader} /> : <OnboardingFlowSectionMotion delay={80} style={styles.form}>
+    <OnboardingScaffold compactContent headerTitle={t('edit_profile_title')} onBack={confirmDiscard} headerAction={{ label: t('cancel'), onPress: confirmDiscard, disabled: saving || uploading }} footer={<OnboardingPrimaryButton label={t('save')} loadingLabel={t('save')} loading={saving} disabled={!user || loading || profileError || !initialDraft || uploading} onPress={() => void save()} />}>
+      {!loading && profileError ? <StateSurface kind="error" message={t('profile_load_failed')} onRetry={() => void refresh().catch(() => {})} /> : loading || !initialDraft ? <ActivityIndicator accessibilityLabel={t('state_loading_title')} size="large" color={theme.brand} style={styles.loader} /> : <OnboardingFlowSectionMotion delay={80} style={styles.form}>
         <ScalePressable accessibilityRole="button" accessibilityLabel={t('choose_photo')} onPress={changeAvatar} disabled={saving || uploading || profile.avatar_edit_used} style={[styles.avatarEditor, { backgroundColor: theme.cardMuted, borderColor: theme.border, opacity: saving || uploading || profile.avatar_edit_used ? 0.7 : 1 }]}>
           <View style={styles.avatarPreview}>
             <UserAvatar firstName={firstName} lastName={lastName} email={profile.email} photoURL={avatarUrl} seed={user?.id} size={68} />

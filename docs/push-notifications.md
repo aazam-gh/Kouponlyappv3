@@ -33,9 +33,10 @@ Deployment:
 - Build/deploy the web panel using `web/DEPLOYMENT.md`.
 - Build/install the native app with push-capable signing. On iOS automatic signing
   may require Xcode's `-allowProvisioningUpdates` to replace a wildcard profile.
-- Android also requires a Firebase configuration file and EAS FCM v1 credentials.
-  This checkout does not contain a Firebase configuration; Android device delivery
-  must be configured and tested separately.
+- Android uses Firebase project `kouponly` for package `com.kouponly.app`.
+  If replacing its public client configuration, update both `mobile/google-services.json`
+  (Expo prebuild) and `mobile/android/app/google-services.json` (native Gradle).
+  Keep the private FCM v1 service-account credential in EAS.
 
 Verification:
 

@@ -20,14 +20,17 @@ export function CatalogueProvider({ children }: { children: React.ReactNode }) {
   const [revision, setRevision] = useState(0);
   const activeRefresh = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (force: boolean) => {
     const request = ++activeRefresh.current;
     setStatus('loading');
     setError('');
-    setNextValidityChangeAt(undefined);
     try {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.catalogueHome(), exact: true, refetchType: 'none' });
-      const catalogue = await queryClient.fetchQuery({ queryKey: queryKeys.catalogueHome(), queryFn: fetchCloudCatalogue });
+      const queryKey = queryKeys.catalogueHome();
+      const cached = queryClient.getQueryData<Awaited<ReturnType<typeof fetchCloudCatalogue>>>(queryKey);
+      if (force || (cached?.nextValidityChangeAt !== undefined && cached.nextValidityChangeAt <= Date.now())) {
+        await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+      }
+      const catalogue = await queryClient.fetchQuery({ queryKey, queryFn: fetchCloudCatalogue });
       if (request !== activeRefresh.current) return;
       const patch: CataloguePatch = {
         deals: catalogue.deals,
@@ -50,16 +53,18 @@ export function CatalogueProvider({ children }: { children: React.ReactNode }) {
       }
     }
   }, []);
+  const refresh = useCallback(() => load(true), [load]);
 
   useEffect(() => {
     if (!nextValidityChangeAt) return;
-    const timer = setTimeout(() => { void refresh(); }, Math.max(0, nextValidityChangeAt - Date.now() + 50));
+    const delay = Math.min(2_147_483_647, Math.max(0, nextValidityChangeAt - Date.now() + 50));
+    const timer = setTimeout(() => { void refresh(); }, delay);
     return () => clearTimeout(timer);
   }, [nextValidityChangeAt, refresh]);
 
   useEffect(() => {
     if (!started) return;
-    void refresh();
+    void load(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const subscription = subscribeToCatalogue(table => {
       if (table === 'couponly_cms_documents') {
@@ -76,7 +81,7 @@ export function CatalogueProvider({ children }: { children: React.ReactNode }) {
       if (timer) clearTimeout(timer);
       subscription.unsubscribe();
     };
-  }, [refresh, started]);
+  }, [load, refresh, started]);
 
   const value = useMemo(() => ({ status, error, revision, refresh, start }), [status, error, revision, refresh, start]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

@@ -1,20 +1,29 @@
 import React from "react";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Alert, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StoreProvider } from "../lib/store";
 import { NearbyProvider } from "../lib/nearby";
 import { router, useLocalSearchParams } from "expo-router";
-import { loadFixture, clearFixture } from '../test/catalogue-fixture';
+import { fixture, loadFixture, clearFixture } from '../test/catalogue-fixture';
 import MapScreen from "../components/screens/explore-screen";
 import MeScreen from "../app/(tabs)/me";
 
 import DealScreen from "../app/deal/[id]";
 import VendorRoute from "../app/kouponly/vendor/[id]";
+import VendorsScreen from '../app/vendors';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { CatalogueProvider } from '../lib/catalogue';
+import { fetchCloudCatalogue, fetchVendorDeal } from '../lib/backend';
+import { queryClient } from '../utils/queryClient';
+import { homeQueryOptions } from '../utils/homeQueries';
+import { prepareVendorDetail } from '../utils/vendorQueries';
 import HistoryScreen from '../app/kouponly/history';
 import * as Location from 'expo-location';
+import { fetchVendorMapLocations } from '../lib/nearby-vendors';
 
 jest.mock('../lib/benefits', () => ({ useBenefits: () => ({benefits: null, isAdmin: false}), isCouponOfferUsed: () => false }));
+jest.mock('../lib/backend', () => ({ ...jest.requireActual('../lib/backend'), fetchCloudCatalogue: jest.fn(), fetchVendorDeal: jest.fn() }));
 
 jest.mock('supercluster', () => ({
   __esModule: true,
@@ -55,14 +64,51 @@ const wrap = async (node: React.ReactNode) => render(
 afterEach(() => {
   cleanup();
   clearFixture();
+  queryClient.clear();
   params.mockReturnValue({});
   jest.clearAllMocks();
 });
 
 describe("reachable route coverage", () => {
+  it('opens the vendor header during a shared detail request and reuses the completed deal on reopen', async () => {
+    const deal = { ...fixture().deals[0], vendorId: 'cloud-vendor', name: 'Vendor from the network' };
+    let complete!: (value: typeof deal) => void;
+    jest.mocked(fetchVendorDeal).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    params.mockReturnValue({ id: deal.vendorId });
+    prepareVendorDetail(deal.vendorId, { name: 'Vendor from the card', image: 'https://example.test/vendor.webp' });
+    const open = () => wrap(<QueryClientProvider client={queryClient}><VendorRoute /></QueryClientProvider>);
+    const view = await open();
+    expect(view.getByText('Vendor from the card')).toBeTruthy();
+    expect(view.getByTestId('offer-image')).toBeTruthy();
+    expect(view.queryByText('Available Promos')).toBeNull();
+    expect(fetchVendorDeal).toHaveBeenCalledTimes(1);
+    await act(async () => complete(deal));
+    expect(await view.findByText('Vendor from the network')).toBeTruthy();
+    expect(view.getByText('Available Promos')).toBeTruthy();
+    await view.unmount();
+    const reopened = await open();
+    expect(reopened.getByText('Available Promos')).toBeTruthy();
+    expect(fetchVendorDeal).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens See All with the entire cached brand list before covers are available', async () => {
+    const brands = Array.from({ length: 4 }, (_, index) => ({
+      id: `brand-${index}`, vendorId: `brand-vendor-${index}`, name: `Brand ${index}`, isActive: true, logoUrl: '',
+    }));
+    queryClient.setQueryData(homeQueryOptions.previews().queryKey, { brands, newDeals: [], trending: [] });
+    const coverKey = homeQueryOptions.brandCovers(brands.map(brand => brand.vendorId).sort()).queryKey;
+    let finishCovers!: (covers: Record<string, string>) => void;
+    const loadingCovers = queryClient.fetchQuery({ queryKey: coverKey, queryFn: () => new Promise<Record<string, string>>(resolve => { finishCovers = resolve; }) });
+    params.mockReturnValue({ section: 'brands' });
+    const view = await wrap(<QueryClientProvider client={queryClient}><CatalogueProvider><VendorsScreen /></CatalogueProvider></QueryClientProvider>);
+    for (const { name } of brands) expect(view.getByLabelText(name)).toBeTruthy();
+    expect(fetchCloudCatalogue).not.toHaveBeenCalled();
+    await act(async () => { finishCovers({ 'brand-vendor-0': 'https://example.test/cover.webp' }); await loadingCovers; });
+    for (const { name } of brands) expect(view.getByLabelText(name)).toBeTruthy();
+  });
   it('uses the source guest auth prompt for redemption history', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    await wrap(<HistoryScreen />);
+    await wrap(<QueryClientProvider client={queryClient}><HistoryScreen /></QueryClientProvider>);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/kouponly/profile'));
     expect(alert).toHaveBeenCalledWith('Create an account to continue', 'Log in or sign up to view redemption history.', expect.any(Array));
     alert.mockRestore();
@@ -87,6 +133,16 @@ describe("reachable route coverage", () => {
     (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({ status: 'undetermined', canAskAgain: true });
     await fireEvent.press(view.getByLabelText('Recenter map'));
     expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows map pins while the initial position fix is still pending', async () => {
+    let finish!: (position: Location.LocationObject) => void;
+    jest.mocked(Location.getCurrentPositionAsync).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const view = await wrap(<MapScreen />);
+    expect(await view.findByLabelText('2 nearby places')).toBeTruthy();
+    expect(fetchVendorMapLocations).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ coords: { latitude: 10, longitude: 76 } } as Location.LocationObject));
+    await waitFor(() => expect(fetchVendorMapLocations).toHaveBeenCalledTimes(2));
   });
 
   it("shows Kouponly partner map locations and directions", async () => {

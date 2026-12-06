@@ -49,8 +49,8 @@ beforeEach(() => {
   mockDeal.openingHours = undefined;
   mockDeal.locations = undefined;
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-  jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.dismissedAction });
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
 });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); });
 

@@ -1,12 +1,14 @@
 import React from 'react';
 import { Alert, Linking } from 'react-native';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import Signup from '../app/kouponly/onboarding';
 const mockSend=jest.fn(async(...args:any[])=>{void args;});
+const mockSignIn = jest.fn();
 const mockComplete=jest.fn(async(...args:unknown[])=>{void args;return {success:true};}); const mockClaim=jest.fn(); const mockRefresh=jest.fn(async()=>{});
 jest.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 jest.mock('@react-native-community/datetimepicker',()=>{const React=require('react');const {Pressable,Text}=require('react-native');return {__esModule:true,default:({onChange}:any)=>React.createElement(Pressable,{accessibilityRole:'button',accessibilityLabel:'Mock date picker',onPress:()=>onChange({},new Date(2001,1,3))},React.createElement(Text,{},'Mock date picker'))};});
-jest.mock('../lib/auth',()=>({useAuth:()=>({user:null,refreshStudentAccess:mockRefresh})}));
+jest.mock('../lib/auth',()=>({useAuth:()=>({user:null,signIn:mockSignIn,refreshStudentAccess:mockRefresh})}));
 jest.mock('../lib/benefits',()=>({benefitsRpc:(...args:any[])=>mockClaim(...args),makeMutationId:()=> 'signup-operation'}));
 jest.mock('../lib/supabase',()=>({getSupabase:()=>({auth:{getUser:async()=>({data:{user:{id:'qa-user'}}})}})}));
 jest.mock('../lib/couponlyPush',()=>({syncCouponlyPushToken:jest.fn(async()=>{})}));
@@ -21,6 +23,40 @@ async function profileStep(){
  await waitFor(()=>expect(view.getByText('onboarding_v2_success_preview')).toBeTruthy());return view;
 }
 beforeEach(()=>{mockSend.mockReset().mockResolvedValue(undefined);mockComplete.mockClear();mockClaim.mockReset();mockRefresh.mockClear();});afterEach(cleanup);
+
+it('signs the reviewer in with a password and never sends an email code', async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValueOnce({ flow: 'login' });
+  mockSignIn.mockReset().mockResolvedValueOnce({ error: 'Invalid login credentials' }).mockResolvedValueOnce({});
+  jest.mocked(router.replace).mockClear();
+  const view = await render(<Signup />);
+  await fireEvent.changeText(view.getByLabelText('onboarding_login_email_placeholder'), ' Demo@APPLE.com ');
+  const password = view.getByLabelText('onboarding_demo_password');
+  expect(password.props.secureTextEntry).toBe(true);
+  await fireEvent.press(view.getByText('onboarding_login_action'));
+  expect(mockSignIn).not.toHaveBeenCalled();
+  await fireEvent.changeText(password, 'incorrect-password');
+  await fireEvent.press(view.getByText('onboarding_login_action'));
+  expect(await view.findByText('Invalid login credentials')).toBeTruthy();
+  expect(router.replace).not.toHaveBeenCalled();
+  await fireEvent.changeText(password, 'correct-password');
+  await fireEvent.press(view.getByText('onboarding_login_action'));
+  expect(mockSignIn).toHaveBeenLastCalledWith('demo@apple.com', 'correct-password');
+  expect(router.replace).toHaveBeenCalledWith('/kouponly');
+  expect(mockSend).not.toHaveBeenCalled();
+});
+
+it('still sends an email code for other sign-in addresses', async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValueOnce({ flow: 'login' });
+  const view = await render(<Signup />);
+  const email = view.getByLabelText('onboarding_login_email_placeholder');
+  await fireEvent.changeText(email, 'demo@apple.com');
+  await fireEvent.changeText(view.getByLabelText('onboarding_demo_password'), 'unused-password');
+  await fireEvent.changeText(email, 'demo+other@apple.com');
+  expect(view.queryByLabelText('onboarding_demo_password')).toBeNull();
+  await fireEvent.press(view.getByText('onboarding_v2_send_signin_code'));
+  expect(mockSend).toHaveBeenCalledWith('demo+other@apple.com', 'login');
+  expect(await view.findByLabelText('Six-digit verification code')).toBeTruthy();
+});
 it('completes signup without an invite',async()=>{
  const view=await profileStep();expect(view.getByText('onboarding_v2_success_preview')).toBeTruthy();expect(mockClaim).not.toHaveBeenCalled();expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({accountRole:'student'}));
 });
@@ -57,7 +93,7 @@ it('pastes a copied OTP and persists signup contact fields', async () => {
 
 it('explains waitlist restrictions and opens the waitlist form', async () => {
  mockSend.mockRejectedValueOnce(new Error('Signups not allowed for this instance'));
- const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+ const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
  const view = await render(<Signup/>);
  await fireEvent.changeText(view.getByLabelText('onboarding_email_placeholder'),'new@example.com');
  await fireEvent.changeText(view.getByLabelText('first_name_placeholder'),'New');

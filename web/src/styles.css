@@ -60,20 +60,6 @@
 
 /* Font Faces */
 @font-face {
-  font-family: 'Hanson';
-  src: url('./assets/fonts/Hanson-Bold.otf') format('opentype');
-  font-weight: 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('./assets/fonts/poppins.ttf') format('truetype');
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@font-face {
   font-family: 'Outfit';
   src: url('./assets/fonts/outfit-variable.woff2') format('woff2');
   font-weight: 100 900;
@@ -198,8 +184,8 @@
 }
 
 .admin-shell {
-  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Hanson', 'Poppins', ui-sans-serif, sans-serif;
+  --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Outfit', ui-sans-serif, system-ui, sans-serif;
   --primary: #12853d;
   --primary-foreground: #ffffff;
   --brand-green: #12853d;
@@ -243,7 +229,7 @@ body:has(.admin-shell, .admin-auth-shell) {
 }
 
 body:has(.admin-shell) {
-  font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Outfit', ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {

@@ -6,6 +6,7 @@ import { Colors } from '../../constants/Colors';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { triggerSubtleHaptic } from '../../utils/haptics';
 import { RemoteImage } from '../RemoteImage';
+import { prepareVendorDetail } from '@/utils/vendorQueries';
 
 type Props = {
   id: string; name: string; imageUri?: string; logoUri?: string; onPress?: () => void;
@@ -16,7 +17,7 @@ type Props = {
   titleCaseName?: boolean;
 };
 
-export default function RestaurantCard({ name, imageUri, logoUri, onPress, style, loading = false,
+export default function RestaurantCard({ id, name, imageUri, logoUri, onPress, style, loading = false,
   contentStyle, imageHeight = 120, logoBottom = -22, logoSize = 64, borderColor, nameStyle, distance, distanceStyle, xcardEnabled = false, offerCard = false, discountLabel, badgeLabel, offerBadgeLabel,
   distanceOnImage = true, overlapLogo = true, titleCaseName = false }: Props) {
   const { theme } = useAppTheme();
@@ -25,9 +26,11 @@ export default function RestaurantCard({ name, imageUri, logoUri, onPress, style
   const offer = discountLabel;
   const label = badgeLabel?.trim();
   const accessibleName = [displayName, offerCard ? offer : undefined, !offerCard ? offerBadgeLabel || label : undefined, distance, !offerCard && xcardEnabled ? '5% cashback' : undefined].filter(Boolean).join('. ');
+  const prepare = () => prepareVendorDetail(id, { name, image: imageUri, logo: logoUri });
   return <ScalePressable
     style={[styles.container, { backgroundColor: theme.background, borderColor: cardBorderColor }, style]}
-    onPress={() => { if (!loading) { triggerSubtleHaptic(); onPress?.(); } }}
+    onPressIn={onPress ? prepare : undefined}
+    onPress={() => { if (!loading && onPress) { prepare(); triggerSubtleHaptic(); onPress(); } }}
     disabled={loading} accessibilityRole="button" accessibilityLabel={accessibleName}
     accessibilityHint={onPress ? 'Opens vendor details' : undefined} accessibilityState={{ disabled: loading }}>
     <View style={[styles.imageContainer, { height: imageHeight }]}>

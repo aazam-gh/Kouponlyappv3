@@ -15,10 +15,11 @@ type Props = {
     searchQuery: string;
     onSearchChange: (text: string) => void;
     onSearchSubmit: () => void;
+    onSearchFocus?: () => void;
     testID?: string;
 };
 
-export default function GreetingHeader({ userName, searchQuery, onSearchChange, onSearchSubmit, testID }: Props) {
+export default function GreetingHeader({ userName, searchQuery, onSearchChange, onSearchSubmit, onSearchFocus, testID }: Props) {
     const { t } = useTranslation();
     const { reduceMotion } = useMotionPreferences();
     const bellRotation = useSharedValue(0);
@@ -47,6 +48,7 @@ export default function GreetingHeader({ userName, searchQuery, onSearchChange, 
                 value={searchQuery}
                 onChangeText={onSearchChange}
                 onSubmit={onSearchSubmit}
+                onFocus={onSearchFocus}
             />
             <ScalePressable
                 accessibilityRole="button"

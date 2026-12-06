@@ -56,7 +56,7 @@ function Students() {
       <p className="mt-1 text-sm text-muted-foreground">Email verification, monthly offer access and personal invites from the mobile app.</p></div>
       <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting}>{exporting ? 'Preparing export…' : 'Export CSV'}</Button>
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button></div>
-    <div className="flex flex-wrap gap-3"><Input aria-label="Search students" placeholder="Search name, email, university, campus or invite code" maxLength={200} value={search.search} className="flex-1"
+    <div className="flex flex-wrap gap-3"><Input aria-label="Search students" placeholder="Search name, email, phone, university, campus or invite code" maxLength={200} value={search.search} className="flex-1"
       onChange={e => void navigate({ search: { ...search, search: e.target.value, page: 1 }, replace: true })} />
       <select aria-label="Sort students" value={search.sort} onChange={e => void navigate({ search: { ...search, sort: e.target.value as typeof search.sort, page: 1 } })} className="h-10 rounded-md border bg-white px-3 text-sm"><option value="created_desc">Recently joined</option><option value="spent_desc">Highest spend</option><option value="referrals_desc">Most referral uses</option></select>
     </div>

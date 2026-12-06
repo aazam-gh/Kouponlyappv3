@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
 import { useAppLocale } from '../../context/LocaleContext';
 import { useAppTheme } from '../../context/AppThemeContext';

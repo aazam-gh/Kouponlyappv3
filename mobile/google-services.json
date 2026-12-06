@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "939906378311",
+    "project_id": "kouponly",
+    "storage_bucket": "kouponly.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:939906378311:android:161f53e9fc8af876731f62",
+        "android_client_info": {
+          "package_name": "com.kouponly.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQog_maPClINB6VkVCcGBg5Ikgkjzk10g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -19,6 +19,7 @@ type Props = {
   onChangeText?: (text: string) => void;
   onSubmit?: () => void;
   onClear?: () => void;
+  onFocus?: () => void;
   testID?: string;
 };
 
@@ -39,6 +40,7 @@ export default function SearchBar({
   onChangeText,
   onSubmit,
   onClear,
+  onFocus,
   testID,
 }: Props) {
   const navigation = useNavigation();
@@ -128,7 +130,7 @@ export default function SearchBar({
             onSubmit={onSubmit}
             onClear={handleClear}
             isActive={isActive}
-            onFocus={() => setIsFocused(true)}
+            onFocus={() => { setIsFocused(true); onFocus?.(); }}
             onBlur={() => setIsFocused(false)}
             textColor={theme.inputText}
             placeholderColor={theme.inputPlaceholder}
@@ -148,7 +150,7 @@ export default function SearchBar({
             onSubmit={onSubmit}
             onClear={handleClear}
             isActive={isActive}
-            onFocus={() => setIsFocused(true)}
+            onFocus={() => { setIsFocused(true); onFocus?.(); }}
             onBlur={() => setIsFocused(false)}
             textColor={theme.inputText}
             placeholderColor={theme.inputPlaceholder}

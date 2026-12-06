@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/utils/queryClient';
 import { fetchVendorDeal } from '@/lib/backend';
 import { offerDiscountLabel } from '@/lib/offer-presentation';
 import Animated from 'react-native-reanimated';
@@ -27,9 +28,10 @@ import { StateSurface } from '@/components/StateSurface';
 
 export default function RedeemScreen() {
   const posthog = usePostHog();
+  const queryClient = useQueryClient();
   const { id, vendorId, offerId, offerIndex, branch } = useLocalSearchParams<{ id: string; vendorId?: string; offerId?: string; offerIndex?: string; branch?: string }>();
   const router = useRouter(); const { theme } = useAppTheme(); const styles = makeStyles(theme); const insets = useSafeAreaInsets(); const { user, loading: authLoading } = useAuth();
-  const { status: catalogueStatus } = useCatalogue(); const { benefits, refresh, loading, error: benefitsFailure } = useBenefits(); const { retrySync } = useStore();
+  const { status: catalogueStatus } = useCatalogue(!vendorId); const { benefits, refresh, loading, error: benefitsFailure } = useBenefits(); const { retrySync } = useStore();
   const catalogueDeal = dealById(id);
   const vendor = useQuery({
     queryKey: ['vendor-detail', vendorId],
@@ -94,7 +96,11 @@ export default function RedeemScreen() {
       if (currentContext.current !== context) return;
       setReceipt(result);
       try { posthog?.capture('coupon_redeemed'); } catch {}
-      if (user) void syncCouponlyPushToken(user.id, true, true);
+      if (user) {
+        void syncCouponlyPushToken(user.id, true, true);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.redemptionHistory(user.id) });
+        void queryClient.invalidateQueries({ queryKey: ['saved-tab-recent', user.id] });
+      }
       await Promise.allSettled([refresh(), retrySync()]);
     } catch (e) { if (currentContext.current === context) { const message = e instanceof Error ? e.message : 'Unable to confirm this coupon. Try again.'; setError(message); if (message === benefitsError('ROUND_CHANGED')) request.current = { round: '', mutation: '', billAmount: null }; await refresh().catch(() => {}); } }
     finally { if (currentContext.current === context) { setBusy(false); inFlight.current = false; } }
@@ -124,7 +130,7 @@ export default function RedeemScreen() {
         </View>
         <Action label="Done" onPress={goBack} />
       </> : authLoading ? <StateSurface kind="loading" /> : !user ? <><Text style={styles.body}>Sign in to redeem a free coupon.</Text><Action label="Sign in" onPress={() => router.push({ pathname: '/kouponly/onboarding', params: { flow: 'login' } } as any)} /></>
-      : !deal || !offer ? <Text style={styles.body}>{catalogueStatus === 'loading' || (vendorId && vendor.isFetching) ? 'Loading offer…' : 'This offer is unavailable.'}</Text>
+      : !deal || !offer ? <Text style={styles.body}>{(!vendorId && catalogueStatus === 'loading') || vendor.isFetching ? 'Loading offer…' : 'This offer is unavailable.'}</Text>
       : <>
         <Vendor name={deal.name} logo={deal.logo} />
         <View style={styles.offerPanel}>

@@ -1,5 +1,6 @@
 import ScalePressable from '@/components/ScalePressable';
 import React from 'react';
+import { StateSurface } from '@/components/StateSurface';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -22,22 +23,13 @@ function InfoRow({ label, value, isRTL }: { label: string; value: string; isRTL:
 
 export default function ProfileDetailsScreen() {
   const { user, loading: authLoading, deleteAccount } = useAuth();
-  const { profile, avatarUrl, refresh } = useProfile();
+  const { profile, avatarUrl, refresh, profileLoading, profileError } = useProfile();
   const { theme } = useAppTheme();
   const { isRTL } = useAppLocale();
   const { t } = useTranslation();
   const { updated } = useLocalSearchParams<{ updated?: string }>();
   const [deleting, setDeleting] = React.useState(false);
-  const [loadedRefresh, setLoadedRefresh] = React.useState<typeof refresh>();
-  const loading = authLoading || loadedRefresh !== refresh;
-  React.useEffect(() => {
-    if (authLoading) return;
-    let active = true;
-    void refresh().catch(() => {
-      if (active) Alert.alert(t('error'), t('profile_load_failed'));
-    }).finally(() => { if (active) setLoadedRefresh(() => refresh); });
-    return () => { active = false; };
-  }, [authLoading, refresh, t]);
+  const loading = authLoading || profileLoading;
   const names = profile.full_name.trim().split(/\s+/);
   const firstName = profile.first_name ?? names[0] ?? '';
   const lastName = profile.last_name ?? names.slice(1).join(' ');
@@ -54,8 +46,8 @@ export default function ProfileDetailsScreen() {
       }).finally(() => setDeleting(false));
     } },
   ]);
-  return <OnboardingScaffold headerTitle={t('profile_details_title')} onBack={() => router.back()} headerAction={{ label: t('edit'), onPress: () => router.push('/edit-profile-details' as any), disabled: !user || loading || deleting }}>
-    {loading ? <ActivityIndicator accessibilityLabel={t('state_loading_title')} size="large" color={theme.brand} style={styles.loader} /> : <>
+  return <OnboardingScaffold headerTitle={t('profile_details_title')} onBack={() => router.back()} headerAction={{ label: t('edit'), onPress: () => router.push('/edit-profile-details' as any), disabled: !user || loading || profileError || deleting }}>
+    {loading ? <ActivityIndicator accessibilityLabel={t('state_loading_title')} size="large" color={theme.brand} style={styles.loader} /> : profileError ? <StateSurface kind="error" message={t('profile_load_failed')} onRetry={() => void refresh().catch(() => {})} /> : <>
     <OnboardingFlowSectionMotion delay={65} style={[styles.identityCard, isRTL && styles.identityCardRTL]}>
       <View style={[styles.avatarRing, { backgroundColor: theme.brandSoft, borderColor: theme.border }]}>
         <UserAvatar firstName={firstName} lastName={lastName} email={profile.email || user?.email} photoURL={avatarUrl} seed={user?.id} size={112} style={styles.avatarMain} />

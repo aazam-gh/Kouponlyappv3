@@ -101,17 +101,35 @@ export async function fetchBannerVendorNames(ids: string[]) {
 export type HomePreviewCard = { id: string; vendorId: string; name: string; image?: string; logo?: string; xcard?: boolean; cardLabel?: string };
 type HomePreviews = { newDeals: HomePreviewCard[]; trending: HomePreviewCard[]; brands: HomeBrandItem[] };
 
+export function isHomePreviews(data: unknown): data is HomePreviews {
+  const value = data as Partial<HomePreviews> | null | undefined;
+  return [value?.newDeals, value?.trending, value?.brands].every(rows =>
+    Array.isArray(rows) && rows.every(row => typeof row?.id === 'string' && typeof row.vendorId === 'string' && typeof row.name === 'string'),
+  );
+}
+
 async function fetchHomePreviews(): Promise<HomePreviews> {
   const { data, error } = await readHome(signal => getPublicSupabase().rpc('kouponly_home_preview_cards').abortSignal(signal));
   if (error) throw error;
-  if (!Array.isArray(data?.newDeals) || !Array.isArray(data.trending) || !Array.isArray(data.brands)) {
+  if (!isHomePreviews(data)) {
     throw new Error('Invalid Home previews');
   }
   return data;
 }
 
+async function fetchBrandCovers(ids: readonly string[]): Promise<Record<string, string>> {
+  const { data, error } = await readHome(signal => getPublicSupabase().from('kouponly_vendors')
+    .select('id,cover_image_url,image_url,logo_path,profile_picture:payload->>profilePicture')
+    .eq('status', 'Active').in('id', ids).abortSignal(signal));
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map(row => [
+    row.id, row.cover_image_url || row.image_url || row.logo_path || row.profile_picture || '',
+  ]));
+}
+
 export const homeQueryOptions={
  previews:()=>queryOptions({ queryKey: ['home-previews'] as const, queryFn: fetchHomePreviews, staleTime: 30_000, refetchInterval: 60_000, refetchOnMount: true, retry: false }),
+ brandCovers:(ids: readonly string[])=>queryOptions({ queryKey: ['brand-covers', ids] as const, queryFn: () => fetchBrandCovers(ids) }),
  categories:(locale:HomeLocale)=>queryOptions({queryKey:queryKeys.categories(locale),queryFn:fetchHomeCategories,retry:false}),
  editorial:()=>queryOptions({queryKey:queryKeys.homeEditorial(),queryFn:fetchHomeEditorial,retry:false}),
  offers:()=>queryOptions<HomeOfferCard[]>({queryKey:queryKeys.trendingOffers(),queryFn:async()=>vendorCards().then(cards=>cards.filter(card=>Number(card.trend)>0).sort((a,b)=>Number(a.trend)-Number(b.trend)||String(a.vendorName).localeCompare(String(b.vendorName))))}),

@@ -51,9 +51,11 @@ export function NearbyProvider({ children }: { children: React.ReactNode }) {
         }
         if (!(await Location.hasServicesEnabledAsync())) throw new Error('Turn on location services to find nearby offers.');
 
-        const current = await getCurrentPosition();
+        const [current, nextLocations] = await Promise.all([
+          getCurrentPosition(),
+          fetchVendorMapLocations(),
+        ]);
         const nextPosition = { latitude: current.coords.latitude, longitude: current.coords.longitude };
-        const nextLocations = await fetchVendorMapLocations();
         setPosition(nextPosition);
         setLocations(nextLocations);
         hasData.current = true;

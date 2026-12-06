@@ -35,3 +35,26 @@ it('keeps queued operations ordered when an earlier save fails',async()=>{
  const view=await render(tree());await waitFor(()=>expect(view.getByText('ready:')).toBeTruthy());expect(mockApply).toHaveBeenCalledTimes(1);
  const retained=JSON.parse((await AsyncStorage.getItem('kouponly.user.alice.pending.v1'))!);expect(retained.map((entry:any)=>entry.id)).toEqual(['save','unsave']);expect(retained[0].attempts).toBe(1);
 });
+
+it('shows the current account cache while cloud state is refreshing', async () => {
+ await AsyncStorage.setItem('kouponly.user.alice.state.v3', JSON.stringify({ saved: [1] }));
+ let finish!: (state: { saved: number[] }) => void;
+ mockFetch.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+ const view = await render(tree());
+ expect(await view.findByText('ready:1')).toBeTruthy();
+ await act(async () => finish({ saved: [2] }));
+ expect(await view.findByText('ready:2')).toBeTruthy();
+});
+
+it('keeps a save made while the initial cloud response is in flight', async () => {
+ await AsyncStorage.setItem('kouponly.user.alice.state.v3', JSON.stringify({ saved: [1] }));
+ let finish!: (state: { saved: number[] }) => void;
+ mockFetch.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+ mockApply.mockResolvedValue(undefined);
+ const view = await render(tree());
+ await view.findByText('ready:1');
+ await act(async () => reader.toggleSaved(2));
+ await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem('kouponly.user.alice.pending.v1'))!)).toEqual([]));
+ await act(async () => finish({ saved: [1] }));
+ expect(view.getByText('ready:1,2')).toBeTruthy();
+});

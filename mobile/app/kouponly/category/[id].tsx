@@ -39,11 +39,12 @@ export default function KouponlyCategoryScreen() {
     ...(category?.subcategories.filter(item => item.id).map(item => ({ id: item.id!, name: item.label, icon: item.image || '' })) || []),
   ], [category, t]);
   const rows = React.useMemo(() => {
-    const matching = deals.map(deal => dealAtBranch(deal, distanceByVendor.get(String(deal.vendorId || deal.id))?.location.locationId)).filter(deal => {
-      if (deal.categoryId !== category?.id && !deal.categoryIds?.includes(String(category?.id || ''))) return false;
+    const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const matching = deals.filter(deal =>
+      deal.categoryId === category?.id || deal.categoryIds?.includes(String(category?.id || '')),
+    ).map(deal => dealAtBranch(deal, distanceByVendor.get(String(deal.vendorId || deal.id))?.location.locationId)).filter(deal => {
       if (filter === 'top' && !(deal.trend > 0)) return false;
       if (subcategory !== 'all' && !deal.subcategoryIds?.includes(subcategory)) return false;
-      const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
       const text = `${deal.name} ${deal.category} ${deal.keywords || ''} ${deal.offer} ${deal.description} ${deal.place}`.toLocaleLowerCase();
       return terms.every(term => text.includes(term));
     });
@@ -60,6 +61,8 @@ export default function KouponlyCategoryScreen() {
     <StatusBar style={isDark ? 'light' : 'dark'} />
     <FlatList
       data={rows}
+      initialNumToRender={5}
+      maxToRenderPerBatch={5}
       numColumns={1}
       keyExtractor={item => String(item.vendorId || item.id)}
       showsVerticalScrollIndicator={false}

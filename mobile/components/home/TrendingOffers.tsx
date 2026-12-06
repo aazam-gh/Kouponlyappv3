@@ -162,7 +162,7 @@ export default function TrendingOffers({ onVendorPress, previews }: TrendingOffe
 
                     return (
                         <RestaurantCard
-                            id={vendor.id}
+                            id={vendor.vendorId || vendor.id}
                             name={name}
                             imageUri={vendor.bannerImage || vendor.coverImage}
                             logoUri={vendor.vendorProfilePicture || vendor.profilePicture}

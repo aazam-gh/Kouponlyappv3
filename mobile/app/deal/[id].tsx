@@ -4,8 +4,11 @@ import Animated, { Easing, FadeInDown, FadeOutUp, LinearTransition, ReduceMotion
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Device from 'expo-device';
+import { Image } from 'expo-image';
+import type { VendorPreview } from '@/utils/vendorQueries';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, Linking, Share, Modal, Platform, Pressable, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Share, Modal, Platform, Pressable, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { AccessiblePressable, Empty, Screen, safeGoBack } from '@/components/ui';
@@ -31,8 +34,10 @@ const OFFER_DETAILS_EXIT_MS = 180;
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INFO_SHEET_ENTER = SlideInDown.duration(260).reduceMotion(ReduceMotion.System);
 
-export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; loadedDeal?: Deal } = {}) {
-  const {status} = useCatalogue(!loadedDeal);
+export default function DealDetail({ dealId, loadedDeal, preview, pendingVendor }: {
+  dealId?: string; loadedDeal?: Deal; preview?: VendorPreview; pendingVendor?: React.ReactNode;
+} = {}) {
+  const {status} = useCatalogue(!loadedDeal && !preview);
   const { distanceByVendor, position } = useNearbyDistances();
   const router = useRouter();
   const { colors: C } = useAppTheme();
@@ -50,16 +55,16 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
   const [vendorLookup, setVendorLookup] = useState<{ id: string; resolvedId?: string; failed: boolean } | null>(null);
   React.useEffect(() => {
     let active = true;
-    if (!id || /^\d+$/.test(id)) return () => { active = false; };
+    if (loadedDeal || preview || !id || /^\d+$/.test(id)) return () => { active = false; };
     void (async () => {
       try { const {data,error}=await getSupabase().from('kouponly_vendors').select('catalogue_deal_id').eq('id', id).maybeSingle(); if(active)setVendorLookup({id,resolvedId:data?.catalogue_deal_id?String(data.catalogue_deal_id):undefined,failed:!!error||!data}); }
       catch { if(active)setVendorLookup({id,failed:true}); }
     })();
     return () => { active = false; };
-  }, [id]);
+  }, [id, loadedDeal, preview]);
   const resolvedId = vendorLookup?.id === id ? vendorLookup.resolvedId : undefined;
   const lookupFailed = vendorLookup?.id === id && vendorLookup.failed;
-  const vendorDeal = loadedDeal ?? dealById(id) ?? (resolvedId ? dealById(resolvedId) : undefined);
+  const vendorDeal = loadedDeal ?? (preview ? undefined : dealById(id) ?? (resolvedId ? dealById(resolvedId) : undefined));
   const [chosenBranch, setChosenBranch] = useState<string>();
   const nearestBranch = vendorDeal ? distanceByVendor.get(String(vendorDeal.vendorId || vendorDeal.id))?.location.locationId : undefined;
   const branchId = chosenBranch || params.branch || nearestBranch || vendorDeal?.locations?.[0]?.id;
@@ -81,10 +86,16 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
     }, reduceMotion ? 0 : OFFER_DETAILS_EXIT_MS);
     return () => clearTimeout(timeout);
   }, [closingOfferId, reduceMotion]);
-  const carouselRef = React.useRef<ScrollView>(null);
+  const carouselRef = React.useRef<ScrollViewInstance>(null);
   const carouselIndex = React.useRef(0);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
-  const headerImages = deal?.galleryImages?.length ? deal.galleryImages.slice(0, 12) : deal ? [deal.image] : [];
+  const identity = deal ?? preview;
+  const headerImages = deal?.galleryImages?.length ? deal.galleryImages.slice(0, 12) : identity?.image ? [identity.image] : [];
+  const updateGalleryIndex = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.max(0, Math.min(headerImages.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
+    carouselIndex.current = index;
+    setActiveGalleryIndex(index);
+  };
   React.useEffect(() => {
     carouselIndex.current = 0;
     setActiveGalleryIndex(0);
@@ -102,6 +113,46 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
     return () => clearInterval(timer);
   }, [deal?.id, headerImages.length, reduceMotion, width]));
 
+  const share = async (vendor: Deal) => { try { await Share.share({ message: `${vendor.name} on Kouponly\nhttps://kouponly.in/vendor/${encodeURIComponent(String(vendor.vendorId || vendor.id))}` }); } catch { notify('Unable to share this vendor. Please try again.'); } };
+  const shell = (body: React.ReactNode, overlays?: React.ReactNode) => identity && <>
+    <StatusBar style="light" />
+    <Screen testID="deal-detail" style={s.screen}>
+      {deal ? <ProfileSprites /> : null}
+      <View style={[s.imageWrap, { marginTop: -insets.top, height: 250 + insets.top }]}>
+        <ScrollView
+          ref={carouselRef}
+          testID="vendor-header-carousel"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={updateGalleryIndex}
+          onMomentumScrollEnd={updateGalleryIndex}
+        >
+          {headerImages.map((uri, index) => <View key={`${uri}-${index}`} style={{ width, height: '100%' }}>
+            {Math.abs(activeGalleryIndex - index) <= 1 ? <Image
+              testID={index === 0 ? 'offer-image' : `vendor-gallery-image-${index}`} accessible={false} source={{ uri }} style={s.image}
+              contentFit="cover" cachePolicy="memory-disk" priority={index === activeGalleryIndex ? 'high' : 'low'}
+            /> : null}
+          </View>)}
+        </ScrollView>
+        <View pointerEvents="box-none" style={[s.topbar, { top: headerTopInset + 10 }]}>
+          <AccessiblePressable accessibilityLabel="Go back" onPress={() => safeGoBack()} style={s.imageAction}><Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={24} color={C.ink} /></AccessiblePressable>
+          {deal ? <AccessiblePressable accessibilityLabel="Share vendor" onPress={() => void share(deal)} style={s.imageAction}><Ionicons name="share-outline" size={22} color={C.ink} /></AccessiblePressable> : null}
+        </View>
+        {headerImages.length > 1 ? <View pointerEvents="none" style={s.imageCounter}><Text style={s.galleryCount}>{activeGalleryIndex + 1} / {headerImages.length}</Text></View> : null}
+      </View>
+      <View style={s.content}>
+        <View style={[s.vendorNameRow, isRTL && s.rowReverse]}>
+          {identity.logo ? <View style={s.logoWrap}><Image accessibilityLabel={`${identity.name} logo`} source={{uri:identity.logo}} contentFit="cover" cachePolicy="memory-disk" style={s.logo}/></View> : null}
+          <Text accessibilityRole="header" style={[s.title, isRTL && s.textRtl]}>{identity.name}</Text>
+        </View>
+        {body}
+      </View>
+    </Screen>
+    {overlays}
+  </>;
+  if (!deal && preview) return shell(pendingVendor);
   if (!deal) return <Screen>{status==='loading' || (id && !/^\d+$/.test(id) && !resolvedId && !lookupFailed) ? <CatalogueNotice/> : status==='cloud' ? <Empty icon="?" title="Offer not found" body="This offer may no longer be available." /> : <CatalogueNotice/>}</Screen>;
   const linkedOffer = deal.offers?.find(offer => params.offerId ? offer.id === params.offerId : offerParam !== undefined && offer.index === selectedIndex);
   const visibleOffers = linkedOffer ? [linkedOffer, ...deal.offers!.filter(offer => offer.id !== linkedOffer.id)] : deal.offers;
@@ -114,7 +165,6 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
   const website = safeWebUrl(deal.externalUrl);
   const instagram = safeWebUrl(deal.instagramUrl, true);
   const openLink = async (url: string) => { try { await Linking.openURL(url); } catch { notify('Unable to open this link. Please try again.'); } };
-  const share = async () => { try { await Share.share({ message: `${deal.name} on Kouponly\nhttps://kouponly.in/vendor/${encodeURIComponent(String(deal.vendorId || deal.id))}` }); } catch { notify('Unable to share this vendor. Please try again.'); } };
   const phone = branch?.phoneNumber || deal.phoneNumber;
   const branchAddresses = deal.locations?.filter(location => location.address) ?? [];
   const callVendor = () => {
@@ -129,34 +179,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
     void openLink(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`);
   };
   const formattedHours = formatOpeningHours(hours, isRTL, t('closed'));
-  return <>
-    <StatusBar style="light" />
-    <Screen testID="deal-detail" style={s.screen}>
-      <ProfileSprites />
-      <View style={[s.imageWrap, { marginTop: -insets.top, height: 250 + insets.top }]}>
-        <ScrollView
-          ref={carouselRef}
-          testID="vendor-header-carousel"
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={event => { const index = Math.round(event.nativeEvent.contentOffset.x / width); carouselIndex.current = index; setActiveGalleryIndex(index); }}
-        >
-          {headerImages.map((uri, index) => <View key={`${uri}-${index}`} style={{ width, height: '100%' }}>
-            <Image testID={index === 0 ? 'offer-image' : undefined} accessible={false} source={{ uri }} style={s.image} />
-          </View>)}
-        </ScrollView>
-        <View pointerEvents="box-none" style={[s.topbar, { top: headerTopInset + 10 }]}>
-          <AccessiblePressable accessibilityLabel="Go back" onPress={() => safeGoBack()} style={s.imageAction}><Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={24} color={C.ink} /></AccessiblePressable>
-          <AccessiblePressable accessibilityLabel="Share vendor" onPress={() => void share()} style={s.imageAction}><Ionicons name="share-outline" size={22} color={C.ink} /></AccessiblePressable>
-        </View>
-        {headerImages.length > 1 ? <View pointerEvents="none" style={s.imageCounter}><Text style={s.galleryCount}>{activeGalleryIndex + 1} / {headerImages.length}</Text></View> : null}
-      </View>
-      <View style={s.content}>
-        <View style={[s.vendorNameRow, isRTL && s.rowReverse]}>
-          {deal.logo ? <View style={s.logoWrap}><Image accessibilityLabel={`${deal.name} logo`} source={{uri:deal.logo}} resizeMode="cover" style={s.logo}/></View> : null}
-          <Text accessibilityRole="header" style={[s.title, isRTL && s.textRtl]}>{deal.name}</Text>
-        </View>
+  return shell(<>
         <View style={[s.actionMetaRow, isRTL && s.rowReverse]}>
           {phone ? <AccessiblePressable accessibilityLabel={`Call ${phone}`} onPress={callVendor} style={s.actionPill}><Ionicons name="call-outline" size={17} color={C.ink}/><Text style={s.callPillText}>Call</Text></AccessiblePressable> : null}
           <AccessiblePressable accessibilityLabel={`Show vendor location${branchDistance ? `, ${branchDistance}` : ''}`} onPress={() => openLocation()} style={s.actionPill}><Ionicons name="navigate-outline" size={16} color={C.ink}/><Text numberOfLines={1} style={s.callPillText}>{branchDistance || 'Directions'}</Text></AccessiblePressable>
@@ -220,8 +243,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
             </View>
           </Animated.View>;
         })}</View>
-      </View>
-    </Screen>
+    </>, <>
     {menuOpen && !!deal.menuImages?.length && <VendorMenu images={deal.menuImages} vendorName={deal.name} onClose={() => setMenuOpen(false)} />}
     <Modal testID="vendor-info-modal" visible={infoOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setInfoOpen(false)}>
       <Pressable testID="vendor-info-backdrop" style={s.modalOverlay} onPress={() => setInfoOpen(false)}>
@@ -243,7 +265,7 @@ export default function DealDetail({ dealId, loadedDeal }: { dealId?: string; lo
         </AnimatedPressable>
       </Pressable>
     </Modal>
-  </>;
+  </>);
 }
 
 function OfferDisclosureArrow({ expanded, reduceMotion, color }: { expanded: boolean; reduceMotion: boolean; color: string }) {

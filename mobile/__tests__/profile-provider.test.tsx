@@ -4,14 +4,14 @@ import {Text} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {ProfileProvider,useProfile} from '../lib/profile';
 let mockUser:any={id:'alice',email:'alice@example.edu',user_metadata:{}};
-const mockProfile=jest.fn(),mockUpdate=jest.fn(),mockPick=jest.fn(),mockUpload=jest.fn();
+const mockProfile=jest.fn(),mockUpdate=jest.fn(),mockPick=jest.fn(),mockUpload=jest.fn(),mockPreferences=jest.fn();
 jest.mock('../lib/auth',()=>({useAuth:()=>({user:mockUser})}));
-jest.mock('../lib/backend',()=>({fetchProfile:()=>mockProfile(),fetchPreferences:async()=>null,updateProfile:(value:any)=>mockUpdate(value),updatePreferences:async()=>{},signedUrl:async()=>{throw Error('Photo unavailable');},uploadStorageAsset:(...args:any[])=>mockUpload(...args)}));
+jest.mock('../lib/backend',()=>({fetchProfile:()=>mockProfile(),fetchPreferences:()=>mockPreferences(),updateProfile:(value:any)=>mockUpdate(value),updatePreferences:async()=>{},signedUrl:async()=>{throw Error('Photo unavailable');},uploadStorageAsset:(...args:any[])=>mockUpload(...args)}));
 jest.mock('../lib/media',()=>({pickAvatar:()=>mockPick()}));
 let reader:ReturnType<typeof useProfile>;
 function Probe(){reader=useProfile();const {profile}=reader;return <Text>{profile.full_name||'empty'}</Text>;}
 const tree=()=> <ProfileProvider><Probe/></ProfileProvider>;
-beforeEach(async()=>{await AsyncStorage.clear();mockUser={id:'alice',email:'alice@example.edu',user_metadata:{}};mockUpdate.mockReset();mockProfile.mockReset();});
+beforeEach(async()=>{await AsyncStorage.clear();mockUser={id:'alice',email:'alice@example.edu',user_metadata:{}};mockUpdate.mockReset();mockProfile.mockReset();mockPreferences.mockReset();mockPreferences.mockResolvedValue(null);});
 afterEach(cleanup);
 it('ignores a previous account profile response',async()=>{
  let resolve!:(value:any)=>void;mockProfile.mockReturnValueOnce(new Promise(done=>{resolve=done;})).mockResolvedValue({full_name:'Bob'});
@@ -46,4 +46,25 @@ it('keeps the saved first and last name boundaries for compound names',async()=>
  mockProfile.mockResolvedValue({full_name:'Mary Jane van Doe',first_name:'Mary Jane',last_name:'van Doe'});
  const view=await render(tree());await waitFor(()=>expect(view.getByText('Mary Jane van Doe')).toBeTruthy());
  expect(reader.profile.first_name).toBe('Mary Jane');expect(reader.profile.last_name).toBe('van Doe');
+});
+
+it('publishes profile fields and edit locks before preferences arrive', async () => {
+ let finishPreferences!: (value: null) => void;
+ mockPreferences.mockReturnValueOnce(new Promise(resolve => { finishPreferences = resolve; }));
+ mockProfile.mockResolvedValueOnce({ full_name: 'Early profile', first_name_edit_used: true });
+ const view = await render(tree());
+ expect(await view.findByText('Early profile')).toBeTruthy();
+ expect(reader.profileLoading).toBe(false);
+ expect(reader.profile.first_name_edit_used).toBe(true);
+ await act(async () => finishPreferences(null));
+});
+
+it('keeps the loaded profile available when a background refresh fails', async () => {
+ mockProfile.mockResolvedValueOnce({ full_name: 'Cached profile' }).mockRejectedValueOnce(new Error('Offline'));
+ const view = await render(tree());
+ await view.findByText('Cached profile');
+ await act(async () => { await expect(reader.refresh()).rejects.toThrow('Offline'); });
+ expect(view.getByText('Cached profile')).toBeTruthy();
+ expect(reader.profileLoading).toBe(false);
+ expect(reader.profileError).toBe(false);
 });
