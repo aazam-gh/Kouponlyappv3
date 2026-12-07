@@ -117,7 +117,7 @@ it('does not grant a new session the previous account student access while check
  await act(async()=>resolve({data:null,error:null}));await waitFor(()=>expect(view.getByText('guest')).toBeTruthy());
 });
 
-it('allows an admin-approved additional domain to use email-change verification',async()=>{
+it('allows an approved student to verify a new personal email address',async()=>{
  mockMaybeSingle.mockResolvedValue({data:{id:mockUser.id},error:null});
  const view=await render(<AuthProvider><Probe/></AuthProvider>);
  await waitFor(()=>expect(view.getByText(mockUser.id)).toBeTruthy());
@@ -125,7 +125,7 @@ it('allows an admin-approved additional domain to use email-change verification'
  expect(mockUpdateUser).toHaveBeenCalledWith({email:'friend@gmail.com'});
 });
 
-it('keeps existing non-approved student accounts out even when a student row exists', async () => {
+it('keeps students without approval out even when a student row exists', async () => {
  mockEmailAllowed=false; mockMaybeSingle.mockResolvedValue({data:{id:mockUser.id},error:null});
  const view=await render(<AuthProvider><Probe/></AuthProvider>);
  await waitFor(()=>expect(view.getByText('guest')).toBeTruthy());

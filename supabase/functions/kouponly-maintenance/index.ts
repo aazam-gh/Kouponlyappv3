@@ -1,3 +1,4 @@
+import { sendVerificationDecision } from "../_shared/verification-email.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { processNotificationReceipts } from "../_shared/push.ts";
 
@@ -22,25 +23,15 @@ async function removeDocuments(service: any, paths: string[]) {
 
 async function cleanExpiredVerificationRequests(service: any) {
   const now = new Date().toISOString();
-  const { data: expired, error } = await service.from("couponly_verification_requests")
-    .select("id,id_image_path").eq("status", "pending").lte("expires_at", now).limit(200);
+  const { count: expiredCount, error } = await service.from("couponly_verification_requests")
+    .update({ status: "expired", expired_at: now, updated_at: now }, {count:"exact"})
+    .eq("status", "pending").lte("expires_at", now);
   if (error) throw error;
-  let expiredCount = 0;
-  for (const row of expired || []) {
-    const { error: updateError } = await service.from("couponly_verification_requests")
-      .update({ status: "expired", expired_at: now, updated_at: now }).eq("id", row.id);
-    if (updateError) throw updateError;
-    const deleted = await removeDocuments(service, row.id_image_path ? [row.id_image_path] : []);
-    if (!deleted) continue;
-    const { error: clearError } = await service.from("couponly_verification_requests")
-      .update({ expires_at: null, id_image_path: null, updated_at: now }).eq("id", row.id);
-    if (clearError) throw clearError;
-    expiredCount++;
-  }
 
   const retention = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: reviewed, error: reviewedError } = await service.from("couponly_verification_requests")
-    .select("id,id_image_path").in("status", ["approved", "verified"]).lte("reviewed_at", retention).limit(500);
+    .select("id,id_image_path").not("id_image_path", "is", null)
+    .or("status.eq.expired,and(status.in.(approved,rejected),reviewed_at.lte."+retention+")").limit(500);
   if (reviewedError) throw reviewedError;
   let removedReviewed = 0;
   for (let offset = 0; offset < (reviewed || []).length; offset += 20) {
@@ -50,11 +41,11 @@ async function cleanExpiredVerificationRequests(service: any) {
       if (await removeDocuments(service, row.id_image_path ? [row.id_image_path] : [])) removable.push(row.id);
     }
     if (!removable.length) continue;
-    const { error: deleteError } = await service.from("couponly_verification_requests").delete().in("id", removable);
+    const { error: deleteError } = await service.from("couponly_verification_requests").update({ id_image_path: null }).in("id", removable);
     if (deleteError) throw deleteError;
     removedReviewed += removable.length;
   }
-  return { expiredPending: expiredCount, removedReviewed };
+  return { expiredPending: expiredCount || 0, removedReviewed };
 }
 
 async function cleanTransientRows(service: any) {
@@ -80,7 +71,14 @@ Deno.serve(async (request) => {
   const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
     const { action } = await request.json();
-    if (action === "processNotificationReceipts") return json(await processNotificationReceipts(service));
+    if (action === "processNotificationReceipts") {
+      const receipts = await processNotificationReceipts(service);
+      const {data:queued,error} = await service.from("couponly_verification_requests")
+        .select("id").eq("decision_email_pending",true).order("reviewed_at").limit(25);
+      if (error) throw error;
+      const results = await Promise.all((queued || []).map(({id}) => sendVerificationDecision(service,id).catch(() => false)));
+      return json({...receipts,verificationEmailsSent:results.filter(Boolean).length});
+    }
     if (action !== "dailyMaintenance") return json({ error: "Unknown maintenance action" }, 400);
     const [verification, transient, receipts] = await Promise.all([
       cleanExpiredVerificationRequests(service), cleanTransientRows(service), processNotificationReceipts(service),

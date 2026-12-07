@@ -57,7 +57,7 @@ describe('Kouponly account onboarding entry', () => {
     sendCode.mockRestore();
     jest.mocked(useLocalSearchParams).mockReturnValue({} as any);
   });
-  it('allows an additional email domain when the server approves it', async () => {
+  it('accepts a personal address for an email ownership code', async () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ flow: 'signup' } as any);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const sendCode = jest.spyOn(couponlyBackend, 'sendCouponlyEmailCode').mockResolvedValue({ success: true, expiresIn: 60 } as any);
@@ -73,16 +73,16 @@ describe('Kouponly account onboarding entry', () => {
     sendCode.mockRestore();
     jest.mocked(useLocalSearchParams).mockReturnValue({} as any);
   });
-  it('shows the server email-domain restriction instead of hiding it as a temporary failure', async () => {
+  it('shows email delivery failures', async () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ flow: 'signup' } as any);
-    const sendCode = jest.spyOn(couponlyBackend, 'sendCouponlyEmailCode').mockRejectedValue(new Error('Use your @rajagiri.edu.in email address'));
+    const sendCode = jest.spyOn(couponlyBackend, 'sendCouponlyEmailCode').mockRejectedValue(new Error('Could not send the code.'));
     const view = await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:393,height:852},insets:{top:59,left:0,right:0,bottom:34}}}><OnboardingScreen/></SafeAreaProvider>);
     await fireEvent.changeText(view.getByLabelText('Email address'), 'student@gmail.com');
     await fireEvent.changeText(view.getByLabelText('First name'), 'Test');
     await fireEvent.changeText(view.getByLabelText('Last name'), 'Student');
     await fireEvent.press(view.getByText('Send Verification Code'));
     await waitFor(() => expect(sendCode).toHaveBeenCalledWith('student@gmail.com', 'signup'));
-    expect(view.getByText('Use your @rajagiri.edu.in email address')).toBeTruthy();
+    expect(view.getByText('Could not send the code.')).toBeTruthy();
     expect(view.queryByText('Unable to send the verification code right now. Please try again later.')).toBeNull();
     sendCode.mockRestore();
     jest.mocked(useLocalSearchParams).mockReturnValue({} as any);
@@ -91,14 +91,15 @@ describe('Kouponly account onboarding entry', () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ flow: 'signup' } as any);
     const sendCode = jest.spyOn(couponlyBackend, 'sendCouponlyEmailCode').mockResolvedValue({ success: true, expiresIn: 60 } as any);
     const view = await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:393,height:852},insets:{top:59,left:0,right:0,bottom:34}}}><OnboardingScreen/></SafeAreaProvider>);
-    expect(view.getByText('Step 1 of 2')).toBeTruthy();
+    expect(view.getByText('Step 1 of 3')).toBeTruthy();
     await fireEvent.changeText(view.getByLabelText('Email address'), 'student@rajagiri.edu.in');
     await fireEvent.changeText(view.getByLabelText('First name'), 'Test');
     await fireEvent.changeText(view.getByLabelText('Last name'), 'Student');
     await fireEvent.press(view.getByText('Send Verification Code'));
     await waitFor(() => expect(sendCode).toHaveBeenCalledWith('student@rajagiri.edu.in', 'signup'));
-    expect(view.getByText('Step 2 of 2')).toBeTruthy();
-    expect(view.getByText('Enter the verification code from your email.')).toBeTruthy();
+    expect(view.getByText('Step 2 of 3')).toBeTruthy();
+    expect(view.getByText('Enter the six-digit code we sent you.')).toBeTruthy();
+    expect(view.queryByText('Enter the verification code from your email.')).toBeNull();
     sendCode.mockRestore();
     jest.mocked(useLocalSearchParams).mockReturnValue({} as any);
   });

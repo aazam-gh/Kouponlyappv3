@@ -76,7 +76,7 @@ export function BenefitsProvider({ children }: { children: React.ReactNode }) {
     try {
       const value = await benefitsRpc<AccountBenefits>('kouponly_account_benefits');
       if (owner.current === id && sequence.current === seq) setSnapshot({ userId: id, value });
-    } catch (e) { if (owner.current === id && sequence.current === seq) { const message = e instanceof Error ? e.message : 'Unable to load account benefits.'; if (message === benefitsError('EMAIL_DOMAIN_NOT_ALLOWED') || message === 'Verified email required' || message === 'Verified @rajagiri.edu.in email required' || message === 'Account access unavailable') setSnapshot(null); setError(message); throw e; } }
+    } catch (e) { if (owner.current === id && sequence.current === seq) { const message = e instanceof Error ? e.message : 'Unable to load account benefits.'; if (message === benefitsError('EMAIL_DOMAIN_NOT_ALLOWED') || message === 'Verified email required' || message === 'Verified @rajagiri.edu.in email required' || message === 'Student verification approval is required' || message === 'Account access unavailable') setSnapshot(null); setError(message); throw e; } }
     finally { if (owner.current === id && sequence.current === seq) { setLoadedOwner(id); setLoading(false); } }
   }, [user?.id]);
   useEffect(() => {

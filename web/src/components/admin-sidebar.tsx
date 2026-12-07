@@ -5,6 +5,7 @@ import {
   IconInfoCircle,
   IconMapPin,
   IconUsers,
+  IconUserCheck,
   IconReceipt,
 } from "@tabler/icons-react"
 import { Link } from '@tanstack/react-router'
@@ -33,7 +34,7 @@ const data = {
     { title: "Vendors & offers", url: "/admin/vendors", icon: IconMapPin },
     { title: "Students", url: "/admin/students", icon: IconUsers },
     { title: "Transactions", url: "/admin/transactions", icon: IconReceipt },
-    { title: "Allowed email domains", url: "/admin/school-domains", icon: IconUsers },
+    { title: "Verification", url: "/admin/verification-requests", icon: IconUserCheck },
     { title: "Vendor Requests", url: "/admin/vendor-requests", icon: IconMapPin },
   ],
   navContent: [

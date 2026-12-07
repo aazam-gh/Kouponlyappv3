@@ -10,16 +10,15 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { InlineNotice, OnboardingField, OnboardingPrimaryButton, OnboardingScaffold, OnboardingTextButton } from '@/components/onboarding/OnboardingUI';
-import { benefitsRpc, makeMutationId } from '@/lib/benefits';
+import { benefitsRpc } from '@/lib/benefits';
 import { useAuth } from '@/lib/auth';
 import { getSupabase } from '@/lib/supabase';
-import { cancelCouponlyVerificationRequest, completeCouponlySignup, getCouponlyVerificationStatus, sendCouponlyEmailCode, submitCouponlyVerificationRequest, verifyCouponlyEmailCode, type CouponlyVerificationStatus, type VerificationRole } from '@/lib/couponlyBackend';
+import { cancelCouponlyVerificationRequest, getCouponlyVerificationStatus, getMyCouponlyVerification, sendCouponlyEmailCode, submitCouponlyVerificationRequest, verifyCouponlyEmailCode, type CouponlyVerificationStatus, type VerificationRole } from '@/lib/couponlyBackend';
 import { type ThemeColors, useAppTheme } from '@/lib/theme';
-import { syncCouponlyPushToken } from '@/lib/couponlyPush';
 import { clearPendingVerification, savePendingVerification } from '@/lib/verification-pending';
 
 type Flow = 'signup' | 'login' | 'verification';
-type Step = 'email' | 'code' | 'document' | 'status' | 'done';
+type Step = 'email' | 'code' | 'document' | 'status';
 type PickedImage = { base64: string; uri: string; extension: string; contentType: string };
 const MAX_ID_BYTES = 3 * 1024 * 1024;
 const dateValue = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
@@ -40,7 +39,6 @@ export default function KouponlyOnboardingScreen() {
   const isDemoLogin = flow === 'login' && normalizedEmail === 'demo@apple.com';
   const [code, setCode] = React.useState('');
   const [inviteCode, setInviteCode] = React.useState('');
-  const inviteRequest = React.useRef({code: '', id: ''});
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
   const [dob, setDob] = React.useState('');
@@ -49,8 +47,9 @@ export default function KouponlyOnboardingScreen() {
   const [dateDraft, setDateDraft] = React.useState(() => parseDate(''));
   const role: VerificationRole = 'student';
   const [image, setImage] = React.useState<PickedImage | null>(null);
-  const [request, setRequest] = React.useState<{ requestId: string; statusToken: string } | null>(typeof params.requestId === 'string' && typeof params.statusToken === 'string' ? { requestId: params.requestId, statusToken: params.statusToken } : null);
+  const [request, setRequest] = React.useState<{ requestId: string; statusToken: string | null } | null>(typeof params.requestId === 'string' ? { requestId: params.requestId, statusToken: params.statusToken ?? null } : null);
   const [status, setStatus] = React.useState<CouponlyVerificationStatus | null>(params.step === 'status' ? 'pending' : null);
+  const [rejectionReason, setRejectionReason] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
   const [resendCooldown, setResendCooldown] = React.useState(0);
@@ -74,7 +73,7 @@ export default function KouponlyOnboardingScreen() {
     if (step !== 'status' || !request) return;
     let active = true;
     const refresh = async () => {
-      try { const result = await getCouponlyVerificationStatus(request.requestId, request.statusToken); if (active) setStatus(result.status); }
+      try { const result = await getCouponlyVerificationStatus(request.requestId, request.statusToken); if (active) { setStatus(result.status); setRejectionReason(result.rejectionReason); } }
       catch { /* Keep showing the last request state if a poll is temporarily unavailable. */ }
     };
     void refresh();
@@ -82,7 +81,7 @@ export default function KouponlyOnboardingScreen() {
     return () => { active = false; clearInterval(interval); };
   }, [step, request]);
   React.useEffect(() => {
-    if (step === 'status' && status && status !== 'pending' && status !== 'approving') void clearPendingVerification();
+    if (step === 'status' && status && status !== 'pending' && status !== 'approving' && status !== 'approved') void clearPendingVerification().catch(() => {});
   }, [step, status]);
 
   const sendCode = async () => {
@@ -93,7 +92,6 @@ export default function KouponlyOnboardingScreen() {
       setStep('code');
       setResendCooldown(60);
       autoSubmitted.current = '';
-      setMessage(flow === 'verification' ? 'We sent a code to confirm your email before ID review.' : flow === 'signup' ? 'Enter the verification code from your email.' : 'Enter the sign-in code from your email.');
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unable to send the email code.';
       setMessage(detail);
@@ -109,25 +107,57 @@ export default function KouponlyOnboardingScreen() {
       router.replace('/kouponly' as any);
     } finally { setBusy(false); }
   };
+  const enterApprovedAccount = async () => {
+    const current = await getSupabase().auth.getUser();
+    if (current.data.user?.email?.toLowerCase() !== normalizedEmail) {
+      setFlow('login');
+      setStep('email');
+      return;
+    }
+    const review = await getMyCouponlyVerification();
+    if (review?.status === 'approved' && review.inviteCode) {
+      await benefitsRpc('kouponly_claim_code', { p_code: review.inviteCode, p_mutation_id: review.requestId }).catch(() => {});
+    }
+    await refreshStudentAccess();
+    if (review?.status === 'approved') await clearPendingVerification().catch(() => {});
+    router.replace('/kouponly' as any);
+  };
   const verifyCode = async () => {
     if (code.trim().length < 6 || verificationInFlight.current) return;
     verificationInFlight.current = true;
     setBusy(true); setMessage('');
     try {
-      await verifyCouponlyEmailCode(email.trim().toLowerCase(), flow, code.trim());
-      if (flow === 'verification') setStep('document');
-      else if (flow === 'login') {
-        const current = getSupabase().auth.getUser ? await getSupabase().auth.getUser() : null;
-        const uid = current?.data.user?.id;
+      await verifyCouponlyEmailCode(normalizedEmail, flow, code.trim());
+      const review = await getMyCouponlyVerification();
+      if (review?.status === 'pending' || review?.status === 'approving') {
+        setRequest({ requestId: review.requestId, statusToken: null });
+        setStatus(review.status);
+        setStep('status');
+        await savePendingVerification({ email: normalizedEmail, role, requestId: review.requestId, statusToken: null }).catch(() => {});
+        return;
+      }
+      if (flow === 'login') {
+        const current = await getSupabase().auth.getUser();
+        const uid = current.data.user?.id;
         if (uid) {
-          const { data: profile } = await getSupabase().from('kouponly_students').select('id').eq('id', uid).maybeSingle();
-          if (profile) { setStep('done'); router.replace('/kouponly' as any); return; }
+          const { data: profile, error } = await getSupabase().from('kouponly_students').select('id').eq('id', uid).eq('verification_status', 'verified').maybeSingle();
+          if (error) throw error;
+          if (profile) { await enterApprovedAccount(); return; }
+        }
+        if (review?.status === 'rejected' || review?.status === 'expired') {
+          setRequest({ requestId: review.requestId, statusToken: null });
+          setStatus(review.status);
+          setRejectionReason(review.rejectionReason);
+          setStep('status');
+          return;
         }
         setFlow('signup');
         setStep('email');
         setCode('');
-        setMessage('Complete your name to finish creating your student profile.');
-      } else await finishProfile();
+        setMessage('Enter your name to finish your student verification request.');
+        return;
+      }
+      setStep('document');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'The code could not be verified.'); }
     finally { verificationInFlight.current = false; setBusy(false); }
   };
@@ -142,23 +172,6 @@ export default function KouponlyOnboardingScreen() {
     setBusy(true); setMessage(''); setCode(''); autoSubmitted.current = '';
     try { await sendCouponlyEmailCode(email.trim().toLowerCase(), flow); setResendCooldown(60); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to send a new code.'); }
-    finally { setBusy(false); }
-  };
-  const finishProfile = async () => {
-    setBusy(true); setMessage('');
-    try {
-      const signup = await completeCouponlySignup({ dob: dob.trim() || undefined, phone: phone.trim() || undefined, email: user?.email || email.trim().toLowerCase(), firstName: firstName.trim(), lastName: lastName.trim(), accountRole: role });
-      if (!signup.alreadyExists) Alert.alert('Welcome to Kouponly!', 'You have pre-launch access. Thanks for joining! Share Kouponly with your friends. You can find this message again in Notifications.', [{ text: 'Continue' }, { text: 'Visit Kouponly', onPress: () => { void Linking.openURL('https://kouponly.in').catch(() => setMessage('Unable to open the website.')); } }]);
-      if (inviteCode.trim()) {
-        const normalized = inviteCode.trim().toUpperCase();
-        if (inviteRequest.current.code !== normalized) inviteRequest.current = {code: normalized, id: makeMutationId()};
-        await benefitsRpc('kouponly_claim_code', {p_code: normalized, p_mutation_id: inviteRequest.current.id});
-      }
-      await refreshStudentAccess();
-      const current = await getSupabase().auth.getUser();
-      if (current.data.user) void syncCouponlyPushToken(current.data.user.id, true);
-      setStep('done');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to save your student profile.'); }
     finally { setBusy(false); }
   };
   const pickImage = async () => {
@@ -177,11 +190,11 @@ export default function KouponlyOnboardingScreen() {
     }
   };
   const submitId = async () => {
-    if (!image) { setMessage('Choose a clear photo of your student ID first.'); return; }
+    if (!image) { setMessage('Choose a clear photo of your student ID or another proof of enrollment.'); return; }
     setBusy(true); setMessage('');
     try {
-      const result = await submitCouponlyVerificationRequest({ email: email.trim().toLowerCase(), role, idImageBase64: image.base64, imageExtension: image.extension, contentType: image.contentType, details: { firstName: firstName.trim(), lastName: lastName.trim() } });
-      await savePendingVerification({ email: email.trim().toLowerCase(), role, requestId: result.requestId, statusToken: result.statusToken });
+      const result = await submitCouponlyVerificationRequest({ email: email.trim().toLowerCase(), role, idImageBase64: image.base64, imageExtension: image.extension, contentType: image.contentType, details: { firstName: firstName.trim(), lastName: lastName.trim(), dob: dob.trim(), phone: phone.trim(), inviteCode: inviteCode.trim() } });
+      await savePendingVerification({ email: email.trim().toLowerCase(), role, requestId: result.requestId, statusToken: result.statusToken }).catch(() => {});
       setRequest({ requestId: result.requestId, statusToken: result.statusToken }); setStatus('pending'); setStep('status');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to submit your student ID.'); }
     finally { setBusy(false); }
@@ -194,26 +207,38 @@ export default function KouponlyOnboardingScreen() {
     finally { setBusy(false); }
   };
 
+  const canResubmit = status === 'rejected' || status === 'cancelled' || status === 'expired';
+  const startAgain = () => {
+    setFlow('signup'); setStep('email'); setCode(''); setImage(null); setMessage('');
+  };
+  const continueFromStatus = async () => {
+    if (canResubmit) { startAgain(); return; }
+    if (status !== 'approved') { router.replace('/kouponly' as any); return; }
+    setBusy(true);
+    try { await enterApprovedAccount(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Could not open your approved account. Try signing in again.'); }
+    finally { setBusy(false); }
+  };
+
   const heading = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_title') : flow === 'verification' ? t('onboarding_v2_manual_email_title') : t('onboarding_v2_email_title')
-    : step === 'code' ? t('onboarding_v2_code_title') : step === 'document' ? `${t('onboarding_upload_id_title_prefix')} ${t('onboarding_upload_id_title_suffix')}` : step === 'status' ? 'Verification status' : t('onboarding_v2_success_title', { firstName });
+    : step === 'code' ? t('onboarding_v2_code_title') : step === 'document' ? `${t('onboarding_upload_id_title_prefix')} ${t('onboarding_upload_id_title_suffix')}` : 'Verification status';
   const subtitle = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
     : step === 'code' ? t('onboarding_v2_code_subtitle') : step === 'document' ? t('onboarding_upload_id_description') : undefined;
   const primaryLabel = step === 'email' ? flow === 'login' ? t(isDemoLogin ? 'onboarding_login_action' : 'onboarding_v2_send_signin_code') : t('onboarding_email_continue')
-    : step === 'code' ? t('onboarding_otp_verify_button') : step === 'document' ? t('onboarding_upload_continue') : step === 'status' ? status === 'rejected' || status === 'cancelled' ? 'Start again' : 'Back to Kouponly' : 'Back to Kouponly';
+    : step === 'code' ? t('onboarding_otp_verify_button') : step === 'document' ? t('onboarding_upload_continue') : canResubmit ? 'Start again' : status === 'approved' ? 'Continue to Kouponly' : 'Back to Kouponly';
   const onBack = () => {
     if (step === 'code') { setStep('email'); setCode(''); }
     else if (step === 'document') setStep('code');
-    else if (step === 'status') setStep('document');
+    else if (step === 'status') router.replace('/kouponly' as any);
     else router.back();
   };
-  const progress = flow === 'login' || step === 'done' ? undefined : flow === 'verification'
-    ? { current: step === 'email' ? 2 : step === 'code' ? 3 : step === 'document' ? 4 : 5, total: 5 }
-    : { current: step === 'email' ? 1 : 2, total: 2 };
+  const progress = flow === 'login' || step === 'status' ? undefined
+    : { current: step === 'email' ? 1 : step === 'code' ? 2 : 3, total: 3 };
   const disabled = step === 'email' ? !normalizedEmail || (isDemoLogin && !password) || (flow === 'signup' && (!firstName.trim() || !lastName.trim())) : step === 'code' ? code.trim().length < 6 : step === 'document' ? !image : false;
-  const onSubmit = step === 'email' ? isDemoLogin ? signInDemo : sendCode : step === 'code' ? verifyCode : step === 'document' ? submitId : step === 'status' && (status === 'rejected' || status === 'cancelled') ? () => { setFlow('verification'); setStep('email'); setMessage(''); } : () => router.replace('/kouponly' as any);
+  const onSubmit = step === 'email' ? isDemoLogin ? signInDemo : sendCode : step === 'code' ? verifyCode : step === 'document' ? submitId : continueFromStatus;
   const loginEmailStep = flow === 'login' && step === 'email';
   const submit = () => { if (!busy && !disabled) void onSubmit(); };
-  const submitButton = <OnboardingPrimaryButton label={primaryLabel} loadingLabel={step === 'code' && flow === 'signup' ? t('onboarding_v2_creating_account') : undefined} loading={busy} disabled={disabled} onPress={submit} />;
+  const submitButton = <OnboardingPrimaryButton label={primaryLabel} loading={busy} disabled={disabled} onPress={submit} />;
 
   return <OnboardingScaffold
     transitionKey={`${flow}:${step}`}
@@ -241,7 +266,6 @@ export default function KouponlyOnboardingScreen() {
       />
       {isDemoLogin ? <OnboardingField inputRef={passwordInput} label={t('onboarding_demo_password')} value={password} onChangeText={value => { setPassword(value); setMessage(''); }} secureTextEntry autoComplete="current-password" autoCapitalize="none" autoCorrect={false} editable={!busy} returnKeyType="go" onSubmitEditing={submit} /> : null}
       {loginEmailStep ? submitButton : null}
-      {flow === 'verification' ? <OnboardingTextButton label="School email domain not available? Suggest your institute" disabled={busy} onPress={() => router.push({ pathname: '/student-request', params: { kind: 'school', email } } as any)} /> : null}
       {flow === 'signup' ? <>
         <OnboardingField label={t('first_name_placeholder')} value={firstName} onChangeText={setFirstName} autoComplete="given-name" autoCapitalize="words" editable={!busy} />
         <OnboardingField label={t('last_name_placeholder')} value={lastName} onChangeText={setLastName} autoComplete="family-name" autoCapitalize="words" editable={!busy} />
@@ -274,13 +298,17 @@ export default function KouponlyOnboardingScreen() {
       {message ? <View><Text selectable accessibilityLiveRegion="polite" style={[styles.inlineError, { color: C.danger }]}>{message}</Text>{message === t('onboarding_upload_picker_failed') ? <ScalePressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={styles.settingsButton}><Text style={[styles.privacyLink, { color: C.lime }]}>{t('onboarding_v2_open_settings')}</Text></ScalePressable> : null}</View> : null}
     </> : null}
     {step === 'status' ? <>
-      <InlineNotice tone={status === 'rejected' ? 'error' : status === 'approved' ? 'success' : 'info'}>{status === 'approved' ? 'Your student status is approved.' : status === 'rejected' ? 'The uploaded document could not be verified. Submit a clearer photo to try again.' : status === 'cancelled' ? 'This request was cancelled.' : 'Your request is waiting for review. This page checks for updates automatically.'}</InlineNotice>
+      <InlineNotice tone={canResubmit ? 'error' : status === 'approved' ? 'success' : 'info'}>
+        {status === 'approved' ? 'Your student account is approved.'
+          : status === 'rejected' ? rejectionReason || 'We could not verify your document. Submit another proof of enrollment to try again.'
+          : status === 'cancelled' ? 'This request was cancelled.'
+          : status === 'expired' ? 'This request expired. Submit another document to try again.'
+          : 'Your document is waiting for review. We’ll email you when we make a decision.'}
+      </InlineNotice>
       {request && status === 'pending' ? <OnboardingTextButton label="Cancel request" disabled={busy} onPress={() => void cancel()} /> : null}
-      {(status === 'approved' || status === 'rejected' || status === 'cancelled') ? <OnboardingTextButton label={status === 'approved' ? 'Continue to sign in' : 'Start again'} onPress={() => { setFlow(status === 'approved' ? 'login' : 'verification'); setStep('email'); }} /> : null}
     </> : null}
-    {step === 'done' ? <InlineNotice tone="success">{t('onboarding_v2_success_preview')}</InlineNotice> : null}
     {/waitlist|wait.list|invite.only|signups?.*(disabled|restricted|not allowed)/i.test(message) ? <><InlineNotice tone="info">Pre-launch access is currently limited to the waitlist. Complete the waitlist form and we’ll let you know when you can join.</InlineNotice><OnboardingTextButton label="Join the Kouponly waitlist" onPress={() => void Linking.openURL('https://kouponly.in/waitlist#waitlist-form').catch(() => setMessage('Unable to open the waitlist. Visit kouponly.in.'))} /></> : null}
-    {message && step !== 'document' ? <InlineNotice tone={step === 'done' ? 'info' : 'error'}>{message}</InlineNotice> : null}
+    {message && step !== 'document' ? <InlineNotice tone="error">{message}</InlineNotice> : null}
     {Platform.OS === 'ios' ? <Modal visible={showDatePicker} transparent animationType="fade" onRequestClose={() => setShowDatePicker(false)}>
       <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24, backgroundColor: 'rgba(0,0,0,0.42)' }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowDatePicker(false)} accessibilityRole="button" accessibilityLabel="Cancel" />

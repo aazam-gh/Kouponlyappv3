@@ -1,7 +1,7 @@
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 
 export type VerificationRole = 'student' | 'creator';
-export type CouponlyVerificationStatus = 'pending' | 'approving' | 'approved' | 'rejected' | 'cancelled' | 'profile_completed';
+export type CouponlyVerificationStatus = 'pending' | 'approving' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'profile_completed';
 
 export async function invoke<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
   if (!supabaseConfigured) throw new Error('Supabase is not configured.');
@@ -49,16 +49,20 @@ export async function submitCouponlyVerificationRequest(input: {
   email: string; role: VerificationRole; idImageBase64?: string;
   imageExtension?: string; contentType?: string; details?: Record<string, unknown>;
 }) {
-  return invoke<{ success: true; requestId: string; statusToken: string }>('submitVerificationRequest', input);
+  return invoke<{ success: true; requestId: string; statusToken: string | null }>('submitVerificationRequest', input);
 }
-export async function getCouponlyVerificationStatus(requestId: string, statusToken: string) {
-  return invoke<{ status: CouponlyVerificationStatus; requestId: string; rejectionReason: string|null; role: VerificationRole }>(
-    'checkVerificationStatus', { requestId, statusToken },
-  );
+type VerificationRequest = {
+  status: CouponlyVerificationStatus; requestId: string; rejectionReason: string | null;
+  role: VerificationRole; inviteCode?: string | null;
+};
+export const getMyCouponlyVerification = () => invoke<VerificationRequest | null>('getMyVerification');
+export async function getCouponlyVerificationStatus(requestId: string, statusToken: string | null) {
+  const result = await invoke<VerificationRequest | null>('checkVerificationStatus', { requestId, statusToken });
+  if (!result) throw new Error('Verification request unavailable.');
+  return result;
 }
-export async function cancelCouponlyVerificationRequest(requestId: string, statusToken: string) {
-  return invoke<{ success: true }>('cancelVerificationRequest', { requestId, statusToken });
-}
+export const cancelCouponlyVerificationRequest = (requestId: string, statusToken: string | null) =>
+  invoke<{ success: true }>('cancelVerificationRequest', { requestId, statusToken });
 export async function setCouponlyVendorRedemptionPin(vendorId: string, pin: string) {
   return invoke<{ success: true }>('setVendorRedemptionPin', { vendorId, pin });
 }

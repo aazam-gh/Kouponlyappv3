@@ -155,7 +155,7 @@ describe('mobile showcase states', () => {
     const view = await wrapper(<HomeScreen />);
     await waitFor(() => expect(view.getByText('Verification in Progress')).toBeTruthy());
     await fireEvent.press(view.getByText('Verification in Progress'));
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/kouponly/onboarding', params: { flow: 'verification', step: 'status', requestId: 'request-1', statusToken: 'status-token' } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/kouponly/onboarding', params: { flow: 'verification', step: 'status', requestId: 'request-1', email: 'student@example.edu', statusToken: 'status-token' } });
   });
   it('labels the saved vendor section Saved Discounts for guest users', async () => {
     const view = await wrapper(<SavedScreen />);

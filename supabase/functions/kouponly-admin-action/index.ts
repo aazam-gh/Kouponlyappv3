@@ -1,3 +1,4 @@
+import { sendVerificationDecision } from "../_shared/verification-email.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { summarizeTickets, processNotificationReceipts } from "../_shared/push.ts";
 import { validatePassword, validateUsername } from '../_shared/vendor-credentials.ts';
@@ -243,57 +244,43 @@ Deno.serve(async (request) => {
         const id=String(data.verificationRequestId||"");
         if(!id)fail("verificationRequestId is required");
         const decision=action==="approveVerificationRequest"?"approved":"rejected";
-        const {data:request,error:requestError}=await service.from("couponly_verification_requests").select("email,requested_role,status,student_id").eq("id",id).maybeSingle();
-        if(requestError)throw requestError;if(!request)fail("Verification request not found",404);
-        let review:any;
-        if(request.status==="pending"){
-          const result=await caller.rpc("couponly_review_verification_request",{p_request_id:id,p_decision:decision,p_reason:data.rejectionReason||null});
-          if(result.error)throw result.error;review=result.data;
-        }else if(request.status===decision){
-          review={email:request.email,studentId:request.student_id,role:request.requested_role,requestId:id};
-        }else fail("Verification request has already been reviewed",409);
-        let uid=review?.studentId||null;
-        let creatorCode:string|null=null;
-        if(decision==="approved"){
-          const existing=await getExistingAuthUser(service,String(review.email||""));
-          const target=existing||await createAuthUser(service,{email:review.email,password:randomPassword()});
-          uid=target.id;
-          const accountRole=data.role==="creator"||review.role==="creator"?"creator":"student";
-          const profile={email:review.email,firstName:data.firstName||"",lastName:data.lastName||"",gender:data.gender||null,dob:data.dob||null,role:accountRole};
-          const {error:studentError}=await service.from("couponly_students").upsert({id:uid,email:review.email,first_name:profile.firstName,last_name:profile.lastName,account_role:accountRole,verification_status:"verified",profile,payload:profile});
-          if(studentError)throw studentError;
-          if(accountRole==="creator")creatorCode=await assignCreatorCode(service,uid);
-          await service.from("couponly_verification_requests").update({student_id:uid}).eq("id",id);
-        } else {
-          const {data:req}=await service.from("couponly_verification_requests").select("id_image_path").eq("id",id).maybeSingle();
-          if(req?.id_image_path)await service.storage.from("kouponly-student-documents").remove([String(req.id_image_path).replace(/^(?:couponly|kouponly)-student-documents\//,"")]);
-          await service.from("couponly_verification_requests").update({id_image_path:null}).eq("id",id);
+        const {data:request,error:requestError}=await service.from("couponly_verification_requests")
+          .select("email,applicant_id,status,id_image_path,expires_at").eq("id",id).maybeSingle();
+        if(requestError)throw requestError;
+        if(!request)fail("Verification request not found",404);
+        let applicant = request.applicant_id;
+        if (decision==="approved" && request.status==="pending" && request.id_image_path &&
+            (!request.expires_at || Date.parse(request.expires_at)>Date.now()) && !applicant) {
+          // Requests from older apps confirmed email through the verification OTP endpoint.
+          const existing = await getExistingAuthUser(service,request.email);
+          applicant = (existing || await createAuthUser(service,{email:request.email,password:randomPassword()})).id;
         }
-        await insertAudit(service,user.id,action,"verification_request",id,{uid,decision});
-        const resendKey=Deno.env.get("RESEND_API_KEY");
-        if(resendKey&&review.email){
-          const approved=decision==="approved";
-          const message=approved?"Your student status is verified. Sign in to continue setting up your account.":(data.rejectionReason?"We could not verify your student status: "+String(data.rejectionReason).slice(0,300):"We could not verify your student status. Try again with a clearer document.");
-          const from=Deno.env.get("RESEND_FROM_EMAIL")||"Kouponly <verification@kouponly.com>";
-          await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+resendKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[review.email],subject:approved?"Your student verification is approved":"Your student verification needs an update",text:message})}).catch(()=>undefined);
-        }
-        return response({success:true,uid,creatorCode});
+        const {error} = await service.rpc("kouponly_decide_student_verification",{
+          p_request_id:id,p_actor:user.id,p_decision:decision,p_reason:data.rejectionReason || null,p_applicant:applicant,
+        });
+        if(error)throw error;
+        const emailSent = await sendVerificationDecision(service,id).catch(() => false);
+        return response({success:true,emailSent});
       }
       case "listPendingVerificationRequests": {
         requireAdmin();
-        const pageSize=Math.min(50,Math.max(1,Number(data.limit||25)));
-        let q=service.from("couponly_verification_requests").select("id,email,submitted_at,id_image_path").eq("status","pending").order("submitted_at",{ascending:true}).limit(pageSize);
-        const cursorMillis=Number(data.cursorMillis||0);
-        if(Number.isFinite(cursorMillis)&&cursorMillis>0)q=q.gt("submitted_at",new Date(cursorMillis).toISOString());
-        const {data:rows,error}=await q;if(error)throw error;
-        const bucket=service.storage.from("kouponly-student-documents");
-        const requests=await Promise.all((rows||[]).map(async(row:any)=>{
-          const path=String(row.id_image_path||"").replace(/^(?:couponly|kouponly)-student-documents\//,"");
-          const signed=path?await bucket.createSignedUrl(path,3600):{data:null};
-          return {requestId:row.id,email:row.email,submittedAt:row.submitted_at,idImageUrl:signed.data?.signedUrl||null};
+        const pageSize = 20;
+        const page = Math.max(1, Math.min(1000, Math.trunc(Number(data.page) || 1)));
+        const {data:rows,error,count} = await service.from("couponly_verification_requests")
+          .select("id,email,submitted_at,id_image_path,details",{count:"exact"}).eq("status","pending")
+          .or("expires_at.is.null,expires_at.gt."+new Date().toISOString())
+          .order("submitted_at",{ascending:true}).order("id",{ascending:true}).range((page-1)*pageSize,page*pageSize-1);
+        if(error)throw error;
+        const bucket = service.storage.from("kouponly-student-documents");
+        const requests = await Promise.all((rows || []).map(async row=>{
+          const path = String(row.id_image_path||"").replace(/^(?:couponly|kouponly)-student-documents\//,"");
+          const signed = path ? await bucket.createSignedUrl(path,300) : {data:null};
+          return {
+            requestId:row.id,email:row.email,submittedAt:row.submitted_at,idImageUrl:signed.data?.signedUrl || null,
+            firstName:row.details?.firstName || "",lastName:row.details?.lastName || "",
+          };
         }));
-        const last=rows?.at(-1)?.submitted_at;
-        return response({requests,nextCursorMillis:rows?.length===pageSize&&last?new Date(last).getTime():null});
+        return response({requests,total:count || 0,pageSize});
       }
       case "deleteVerificationRequest": {
         requireAdmin();

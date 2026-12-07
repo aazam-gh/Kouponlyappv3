@@ -1,4 +1,3 @@
-import { assertAllowedStudentEmail, SCHOOL_EMAIL_MESSAGE } from './school-email';
 import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -183,14 +182,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) return { error: error.message };
       const { data: allowed, error: policyError } = await getSupabase().rpc('kouponly_student_email_allowed');
       if (policyError) throw policyError;
-      if (allowed !== true) { await getSupabase().auth.signOut({ scope: 'local' }); return { error: SCHOOL_EMAIL_MESSAGE }; }
+      if (allowed !== true) { await getSupabase().auth.signOut({ scope: 'local' }); return { error: 'Your student account must be approved before you can sign in.' }; }
       return {};
     } catch (error) { return { error: authError(error) }; }
   }, []);
 
   const signUp = useCallback(async (name: string, email: string, password: string, referralCode?: string): Promise<AuthResult> => {
     try {
-      await assertAllowedStudentEmail(email);
       const { data, error } = await getSupabase().auth.signUp({
         email: email.trim(),
         password,
@@ -216,7 +214,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateEmail = useCallback(async (email: string): Promise<AuthResult> => {
     try {
-      await assertAllowedStudentEmail(email);
       const { error } = await getSupabase().auth.updateUser({ email: email.trim() });
       return error ? { error: error.message } : {};
     } catch (error) { return { error: authError(error) }; }
