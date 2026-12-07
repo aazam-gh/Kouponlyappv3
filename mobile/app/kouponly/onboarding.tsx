@@ -35,6 +35,7 @@ export default function KouponlyOnboardingScreen() {
   const [step, setStep] = React.useState<Step>(params.step === 'status' ? 'status' : 'email');
   const [email, setEmail] = React.useState(user?.email || (typeof params.email === 'string' ? params.email : ''));
   const [password, setPassword] = React.useState('');
+  const passwordInput = React.useRef<TextInputInstance>(null);
   const normalizedEmail = email.trim().toLowerCase();
   const isDemoLogin = flow === 'login' && normalizedEmail === 'demo@apple.com';
   const [code, setCode] = React.useState('');
@@ -63,7 +64,7 @@ export default function KouponlyOnboardingScreen() {
     else setDateDraft(selected);
   };
 
-  React.useEffect(() => { if (user?.email) setEmail(user.email); }, [user?.email]);
+  React.useEffect(() => { if (flow !== 'login' && user?.email) setEmail(user.email); }, [flow, user?.email]);
   React.useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setTimeout(() => setResendCooldown(value => Math.max(0, value - 1)), 1000);
@@ -195,7 +196,7 @@ export default function KouponlyOnboardingScreen() {
 
   const heading = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_title') : flow === 'verification' ? t('onboarding_v2_manual_email_title') : t('onboarding_v2_email_title')
     : step === 'code' ? t('onboarding_v2_code_title') : step === 'document' ? `${t('onboarding_upload_id_title_prefix')} ${t('onboarding_upload_id_title_suffix')}` : step === 'status' ? 'Verification status' : t('onboarding_v2_success_title', { firstName });
-  const subtitle = step === 'email' ? flow === 'login' ? isDemoLogin ? undefined : t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
+  const subtitle = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
     : step === 'code' ? t('onboarding_v2_code_subtitle') : step === 'document' ? t('onboarding_upload_id_description') : undefined;
   const primaryLabel = step === 'email' ? flow === 'login' ? t(isDemoLogin ? 'onboarding_login_action' : 'onboarding_v2_send_signin_code') : t('onboarding_email_continue')
     : step === 'code' ? t('onboarding_otp_verify_button') : step === 'document' ? t('onboarding_upload_continue') : step === 'status' ? status === 'rejected' || status === 'cancelled' ? 'Start again' : 'Back to Kouponly' : 'Back to Kouponly';
@@ -210,6 +211,9 @@ export default function KouponlyOnboardingScreen() {
     : { current: step === 'email' ? 1 : 2, total: 2 };
   const disabled = step === 'email' ? !normalizedEmail || (isDemoLogin && !password) || (flow === 'signup' && (!firstName.trim() || !lastName.trim())) : step === 'code' ? code.trim().length < 6 : step === 'document' ? !image : false;
   const onSubmit = step === 'email' ? isDemoLogin ? signInDemo : sendCode : step === 'code' ? verifyCode : step === 'document' ? submitId : step === 'status' && (status === 'rejected' || status === 'cancelled') ? () => { setFlow('verification'); setStep('email'); setMessage(''); } : () => router.replace('/kouponly' as any);
+  const loginEmailStep = flow === 'login' && step === 'email';
+  const submit = () => { if (!busy && !disabled) void onSubmit(); };
+  const submitButton = <OnboardingPrimaryButton label={primaryLabel} loadingLabel={step === 'code' && flow === 'signup' ? t('onboarding_v2_creating_account') : undefined} loading={busy} disabled={disabled} onPress={submit} />;
 
   return <OnboardingScaffold
     transitionKey={`${flow}:${step}`}
@@ -218,11 +222,25 @@ export default function KouponlyOnboardingScreen() {
     onBack={onBack}
     onClose={() => router.replace('/kouponly' as any)}
     progress={progress}
-    footer={<OnboardingPrimaryButton label={primaryLabel} loadingLabel={step === 'code' && flow === 'signup' ? t('onboarding_v2_creating_account') : undefined} loading={busy} disabled={disabled} onPress={() => void onSubmit()} />}
+    footer={loginEmailStep ? undefined : submitButton}
   >
     {step === 'email' ? <>
-      <OnboardingField label={flow === 'login' ? t('onboarding_login_email_placeholder') : t('onboarding_email_placeholder')} value={email} onChangeText={value => { setEmail(value); setPassword(''); setMessage(''); }} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete={isDemoLogin ? 'username' : 'email'} editable={!busy && !user} style={{ writingDirection: 'ltr', textAlign: 'left' }} />
-      {isDemoLogin ? <OnboardingField label={t('onboarding_demo_password')} value={password} onChangeText={value => { setPassword(value); setMessage(''); }} secureTextEntry autoComplete="current-password" autoCapitalize="none" autoCorrect={false} editable={!busy} /> : null}
+      <OnboardingField
+        label={loginEmailStep ? t('onboarding_login_email_placeholder') : t('onboarding_email_placeholder')}
+        value={email}
+        onChangeText={value => { setEmail(value); setPassword(''); setMessage(''); }}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete={loginEmailStep ? 'username' : 'email'}
+        editable={!busy && (loginEmailStep || !user)}
+        style={{ writingDirection: 'ltr', textAlign: 'left' }}
+        returnKeyType={loginEmailStep ? 'go' : undefined}
+        submitBehavior={loginEmailStep ? 'submit' : undefined}
+        onSubmitEditing={loginEmailStep ? () => { if (isDemoLogin) passwordInput.current?.focus(); else submit(); } : undefined}
+      />
+      {isDemoLogin ? <OnboardingField inputRef={passwordInput} label={t('onboarding_demo_password')} value={password} onChangeText={value => { setPassword(value); setMessage(''); }} secureTextEntry autoComplete="current-password" autoCapitalize="none" autoCorrect={false} editable={!busy} returnKeyType="go" onSubmitEditing={submit} /> : null}
+      {loginEmailStep ? submitButton : null}
       {flow === 'verification' ? <OnboardingTextButton label="School email domain not available? Suggest your institute" disabled={busy} onPress={() => router.push({ pathname: '/student-request', params: { kind: 'school', email } } as any)} /> : null}
       {flow === 'signup' ? <>
         <OnboardingField label={t('first_name_placeholder')} value={firstName} onChangeText={setFirstName} autoComplete="given-name" autoCapitalize="words" editable={!busy} />
