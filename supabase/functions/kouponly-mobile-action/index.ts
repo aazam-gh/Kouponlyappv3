@@ -1,3 +1,4 @@
+import { registrationError, studentRegistration } from "../_shared/student-registration.ts";
 import { createClient, type User } from "npm:@supabase/supabase-js@2";
 
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS"};
@@ -5,7 +6,6 @@ const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status
 const errorReply=(error:any)=>reply({error:error?.message||"Request failed",code:error?.code},Number(error?.status||400));
 const sha256=async(value:string)=>{const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return [...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,"0")).join("");};
 const randomToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
-const base64ToBytes=(value:string)=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 const normalizeEmail=(value:unknown)=>String(value||"").trim().toLowerCase();
 const isEmail=(value:string)=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 const normalizeDigits=(value:any)=>String(value??"").replace(/[٠-٩۰-۹]/g,(digit)=>{const arabic="٠١٢٣٤٥٦٧٨٩",persian="۰۱۲۳۴۵۶۷۸۹";const i=arabic.indexOf(digit);return String(i>-1?i:persian.indexOf(digit));});
@@ -37,6 +37,7 @@ async function sendContactMessage(name:string,email:string,message:string){
 Deno.serve(async(request)=>{
   if(request.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(request.method!=="POST")return reply({error:"Method not allowed"},405);
+  if(Number(request.headers.get("Content-Length"))>8*1024*1024)return reply({error:"Document request is too large"},413);
   const url=Deno.env.get("SUPABASE_URL");const anon=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY");const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!url||!anon||!serviceKey)return reply({error:"Supabase server configuration is incomplete"},500);
   const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -48,6 +49,16 @@ Deno.serve(async(request)=>{
     if(bearer){const result=await client.auth.getUser(bearer);if(!result.error)user=result.data.user;}
     const requireUser=()=>{if(!user)throw Object.assign(new Error("Login required"),{status:401});return user;};
     switch(action){
+      case "beginStudentRegistration":
+      case "uploadStudentRegistrationDocument":
+      case "removeStudentRegistrationDocument":
+      case "sendStudentRegistrationCode":
+      case "finishStudentRegistration":
+        return reply(await studentRegistration({
+          action, data, service, client, serviceKey, randomToken, sha256, user,
+          ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown",
+          rate: async (key, limit, window) => incrementRateLimit(service, await sha256(key), limit, window),
+        }));
       case "sendContactMessage": {
         const name=String(data.name||"").trim(),email=normalizeEmail(data.email),message=String(data.message||"").trim();
         if(name.length<2||name.length>100||!isEmail(email)||email.length>254||message.length<10||message.length>4000)throw Object.assign(new Error("Check your name, email address, and message."),{status:400});
@@ -79,14 +90,18 @@ Deno.serve(async(request)=>{
         if(!isEmail(email)||!["signup","login","verification"].includes(purpose))throw Object.assign(new Error("A valid email and OTP purpose are required"),{status:400});
         const ip=request.headers.get("x-forwarded-for")?.split(",")[0]||"unknown";
         await incrementRateLimit(service,await sha256("send:"+email+":"+purpose+":"+ip),5,900);
-        if(purpose!=="login"&&await existsStudent(service,email))throw Object.assign(new Error("An account with this email already exists"),{status:409});
-        const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:purpose!=="login"}});
+        if(purpose!=="login")registrationError("Update Kouponly to use the new registration flow.",409);
+        const {data:pending,error:pendingError}=await service.from("couponly_verification_requests")
+          .select("id").eq("email",email).in("status",["pending","approving"]).limit(1);
+        if(pendingError)throw pendingError;
+        if(!pending?.length&&!await existsStudent(service,email))registrationError("No student account is registered with this email.",404);
+        const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
         if(error)throw error;
         return reply({success:true,expiresIn:300});
       }
       case "verifyOtp": {
         const email=normalizeEmail(data.email),purpose=String(data.purpose||""),code=normalizeDigits(data.code);
-        if(!isEmail(email)||!["signup","login","verification"].includes(purpose)||!/^\d{6}$/.test(code))throw Object.assign(new Error("Invalid verification code"),{status:400});
+        if(!isEmail(email)||purpose!=="login"||!/^\d{6}$/.test(code))throw Object.assign(new Error("Invalid verification code"),{status:400});
         const {data:verified,error}=await client.auth.verifyOtp({email,token:code,type:"email"});
         if(error)throw error;
         if(!verified.session)throw Object.assign(new Error("The sign-in session was not created"),{status:401});
@@ -100,88 +115,28 @@ Deno.serve(async(request)=>{
         requireUser();const {data:code,error}=await client.rpc("couponly_assign_creator_code");
         if(error)throw error;return reply({creatorCode:code});
       }
-      case "submitVerificationRequest": {
-        const applicant = requireUser();
-        const email = normalizeEmail(data.email);
-        if (!applicant.email_confirmed_at || applicant.is_anonymous || !isEmail(email) || email !== normalizeEmail(applicant.email)) {
-          throw Object.assign(new Error("Confirm the email address before submitting a document."), {status:403});
-        }
-        const firstName = String(data.details?.firstName || "").trim();
-        const lastName = String(data.details?.lastName || "").trim();
-        if (!firstName || !lastName || firstName.length > 80 || lastName.length > 80) {
-          throw Object.assign(new Error("Enter your first and last name, up to 80 characters each."), {status:400});
-        }
-        const dob = String(data.details?.dob || "");
-        const birth = new Date(dob);
-        if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(birth.getTime()) ||
-          birth.toISOString().slice(0,10)!==dob || birth.getTime()>Date.now())) {
-          throw Object.assign(new Error("Enter a valid date of birth."), {status:400});
-        }
-        const details = {
-          firstName, lastName,
-          dob: dob || null,
-          phone: /^\d{1,15}$/.test(data.details?.phone || "") ? data.details.phone : null,
-          inviteCode: /^[A-Z0-9]{5}$/.test(data.details?.inviteCode || "") ? data.details.inviteCode : null,
-        };
-        if (await existsStudent(service,email)) throw Object.assign(new Error("An account with this email already exists"), {status:409});
-        const {data:pending,error:pendingError} = await service.from("couponly_verification_requests").select("id,applicant_id")
-          .eq("email",email).eq("status","pending").maybeSingle();
-        if (pendingError) throw pendingError;
-        if (pending && pending.applicant_id === applicant.id) return reply({success:true,requestId:pending.id,statusToken:null});
-        if (pending) throw Object.assign(new Error("You already have a pending verification request"), {status:409});
-        await incrementRateLimit(service,await sha256("verification-submit:"+applicant.id),3,3600);
-
-        const maxBytes = 3 * 1024 * 1024;
-        const encoded = data.idImageBase64;
-        if (typeof encoded !== "string" || !encoded || encoded.length > maxBytes * 4 / 3) {
-          throw Object.assign(new Error("Choose a JPG or PNG image up to 3 MB."), {status:400});
-        }
-        let bytes: Uint8Array;
-        try { bytes = base64ToBytes(encoded); } catch {
-          throw Object.assign(new Error("The image could not be read."), {status:400});
-        }
-        const png = [137,80,78,71,13,10,26,10].every((byte,index)=>bytes[index]===byte);
-        const jpg = bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
-        if ((!jpg && !png) || bytes.length > maxBytes) {
-          throw Object.assign(new Error("Choose a JPG or PNG image up to 3 MB."), {status:400});
-        }
-        const objectPath = await sha256(email)+"/"+crypto.randomUUID()+(png?".png":".jpg");
-        const bucket = service.storage.from("kouponly-student-documents");
-        const {error:uploadError} = await bucket.upload(objectPath,bytes,{contentType:png?"image/png":"image/jpeg",upsert:false});
-        if (uploadError) throw uploadError;
-
-        const statusToken = randomToken();
-        const {data:row,error} = await service.from("couponly_verification_requests").insert({
-          email, applicant_id:applicant.id, requested_role:"student", status_token_hash:await sha256(statusToken),
-          id_image_path:"kouponly-student-documents/"+objectPath, details,
-        }).select("id").single();
-        if (error) {
-          await bucket.remove([objectPath]);
-          if (error.code==="23505") {
-            const {data:existing} = await service.from("couponly_verification_requests").select("id")
-              .eq("applicant_id",applicant.id).eq("email",email).eq("status","pending").maybeSingle();
-            if (existing) return reply({success:true,requestId:existing.id,statusToken:null});
-          }
-          throw error;
-        }
-        return reply({success:true,requestId:row.id,statusToken});
-      }
+      case "submitVerificationRequest":
+        registrationError("Update Kouponly to use the new registration flow.",409);
       case "getMyVerification":
       case "checkVerificationStatus": {
         if (action==="checkVerificationStatus" && data.statusToken) {
-          const {data:status,error}=await client.rpc("couponly_get_verification_status",{p_request_id:data.requestId,p_status_token:data.statusToken});
+          const {data:status,error}=await service.rpc("couponly_get_verification_status",{p_request_id:data.requestId,p_status_token:data.statusToken});
           if(error)throw error;
           return reply(status);
         }
         const applicant = requireUser();
         let query = service.from("couponly_verification_requests").select("id,status,rejection_reason,requested_role,details")
-          .eq("applicant_id",applicant.id).eq("email",normalizeEmail(applicant.email));
+          .eq("applicant_id",applicant.id);
         if (action==="checkVerificationStatus") query = query.eq("id",data.requestId);
         const {data:row,error} = await query.order("submitted_at",{ascending:false}).limit(1).maybeSingle();
         if (error) throw error;
         return reply(row ? {requestId:row.id,status:row.status,rejectionReason:row.rejection_reason,role:row.requested_role,inviteCode:row.details?.inviteCode || null} : null);
       }
       case "cancelVerificationRequest": {
+        const {data:registered,error:registeredError}=await service.from("couponly_verification_requests")
+          .select("id").eq("id",data.requestId).not("student_id","is",null).maybeSingle();
+        if(registeredError)throw registeredError;
+        if(registered)registrationError("This application is awaiting administrator review.",409);
         if (data.statusToken) {
           const {error}=await client.rpc("couponly_cancel_verification_request",{p_request_id:data.requestId,p_status_token:data.statusToken});
           if(error)throw error;

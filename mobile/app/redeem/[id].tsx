@@ -24,13 +24,15 @@ import { OnboardingField } from '@/components/onboarding/OnboardingUI';
 import { offerAmounts } from '@/utils/offer-amounts';
 import { parseBillAmount } from '@/utils/bill-amount';
 import { syncCouponlyPushToken } from '@/lib/couponlyPush';
+import { StudentRedemptionAccess } from '@/components/redeem/StudentRedemptionAccess';
 import { StateSurface } from '@/components/StateSurface';
 
 export default function RedeemScreen() {
   const posthog = usePostHog();
   const queryClient = useQueryClient();
   const { id, vendorId, offerId, offerIndex, branch } = useLocalSearchParams<{ id: string; vendorId?: string; offerId?: string; offerIndex?: string; branch?: string }>();
-  const router = useRouter(); const { theme } = useAppTheme(); const styles = makeStyles(theme); const insets = useSafeAreaInsets(); const { user, loading: authLoading } = useAuth();
+  const router = useRouter(); const { theme } = useAppTheme(); const styles = makeStyles(theme); const insets = useSafeAreaInsets(); const { user, loading: authLoading, studentVerification, refreshStudentAccess } = useAuth();
+  useEffect(() => { if (user?.id) void refreshStudentAccess?.().catch(() => {}); }, [user?.id, refreshStudentAccess]);
   const { status: catalogueStatus } = useCatalogue(!vendorId); const { benefits, refresh, loading, error: benefitsFailure } = useBenefits(); const { retrySync } = useStore();
   const catalogueDeal = dealById(id);
   const vendor = useQuery({
@@ -73,7 +75,7 @@ export default function RedeemScreen() {
   const amounts = offer && parsedBill ? offerAmounts(offer, parsedBill, parsedFreeItem) : null;
   const subscription = benefits?.subscription; const used = !!offer?.id && isCouponOfferUsed(benefits, offer.id, deal?.vendorId, branchKey);
   const confirm = async () => {
-    if (inFlight.current || !subscription || !offer) return;
+    if (inFlight.current || !subscription || !offer || studentVerification === 'pending' || studentVerification === 'revoked') return;
     if (isOfferExhausted(offer) && !request.current.mutation) { setError(benefitsError('OFFER_EXHAUSTED')); return; }
     if (branchMissing) { setError('Select a branch on the vendor page before redeeming.'); return; }
     const amount = request.current.billAmount ?? parseBillAmount(billAmount);
@@ -129,7 +131,8 @@ export default function RedeemScreen() {
           <Text selectable accessibilityLabel="Redeemed at" style={styles.centerCopy}>{new Date(receipt.consumedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })} IST</Text>
         </View>
         <Action label="Done" onPress={goBack} />
-      </> : authLoading ? <StateSurface kind="loading" /> : !user ? <><Text style={styles.body}>Sign in to redeem a free coupon.</Text><Action label="Sign in" onPress={() => router.push({ pathname: '/kouponly/onboarding', params: { flow: 'login' } } as any)} /></>
+      </> : authLoading ? <StateSurface kind="loading" /> : !user || studentVerification === 'pending' || studentVerification === 'revoked'
+        ? <StudentRedemptionAccess status={studentVerification === 'verified' ? null : studentVerification ?? null} onBrowse={() => router.back()} />
       : !deal || !offer ? <Text style={styles.body}>{(!vendorId && catalogueStatus === 'loading') || vendor.isFetching ? 'Loading offer…' : 'This offer is unavailable.'}</Text>
       : <>
         <Vendor name={deal.name} logo={deal.logo} />

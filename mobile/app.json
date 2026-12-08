@@ -63,7 +63,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Kouponly uses your photo library to attach your student ID.",
-          "cameraPermission": false,
+          "cameraPermission": "Kouponly uses your camera to photograph proof of student enrolment.",
           "microphonePermission": false
         }
       ],

@@ -110,7 +110,7 @@ describe("reachable route coverage", () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await wrap(<QueryClientProvider client={queryClient}><HistoryScreen /></QueryClientProvider>);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/kouponly/profile'));
-    expect(alert).toHaveBeenCalledWith('Create an account to continue', 'Log in or sign up to view redemption history.', expect.any(Array));
+    expect(alert).toHaveBeenCalledWith('Log in to continue', 'Log in to view redemption history.', expect.any(Array));
     alert.mockRestore();
   });
 
@@ -121,8 +121,7 @@ describe("reachable route coverage", () => {
     expect(view.getByText("Privacy Policy")).toBeTruthy();
     await fireEvent.press(view.getByText("LOG IN"));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/kouponly/onboarding', params: { flow: 'login' } });
-    await fireEvent.press(view.getByText("Create Account"));
-    expect(router.push).toHaveBeenCalledWith('/kouponly/welcome');
+    expect(view.queryByText("Create Account")).toBeNull();
   });
 
   it('shows the partner map without prompting and requests access on recenter', async () => {

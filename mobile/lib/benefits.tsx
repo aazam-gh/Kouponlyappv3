@@ -59,7 +59,7 @@ export async function redeemSubscriptionCoupon(offerId: string, roundId: string,
 type Value = { benefits: AccountBenefits | null; loading: boolean; error: string; isAdmin: boolean; refresh: () => Promise<void>; claim: (code: string, mutationId: string) => Promise<ClaimResult> };
 const Context = createContext<Value | null>(null);
 export function BenefitsProvider({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, studentVerification } = useAuth();
   const sequence = useRef(0);
   const owner = useRef(user?.id);
   owner.current = user?.id;
@@ -89,7 +89,7 @@ export function BenefitsProvider({ children }: { children: React.ReactNode }) {
     // Poll only while foregrounded; owner-scoped state never crosses an account switch.
     const poll = setInterval(() => { if (AppState.currentState === 'active') void refresh().catch(() => {}); }, 30000);
     return () => { listener.remove(); clearInterval(poll); };
-  }, [user?.id, refresh]);
+  }, [user?.id, refresh, studentVerification]);
   const claim = useCallback(async (code: string, mutationId: string) => {
     const id = user?.id;
     if (!id) throw new Error('Sign in to enter a code.');
@@ -100,7 +100,7 @@ export function BenefitsProvider({ children }: { children: React.ReactNode }) {
       ? current : { userId: id, value: result.benefits });
     void refresh().catch(() => {});
     return result;
-  }, [user?.id, refresh]);
+  }, [user?.id, refresh, studentVerification]);
   const pending = Boolean(authLoading || (user && (loading || loadedOwner !== user.id)));
   return <Context.Provider value={{ benefits: snapshot && snapshot.userId === user?.id ? snapshot.value : null, isAdmin: !!user && adminOwner === user.id, loading: pending, error, refresh, claim }}>{children}</Context.Provider>;
 }

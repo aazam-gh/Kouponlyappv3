@@ -24,7 +24,7 @@ begin
   assert public.kouponly_student_email_allowed(), 'An existing student can sign in without a document request';
   assert public.kouponly_ensure_free_month(existing) is not null, 'An existing student still gets monthly benefits';
   assert not public.kouponly_has_verified_email(rejected), 'A school domain alone grants no access';
-  assert not has_function_privilege('authenticated','public.kouponly_decide_student_verification(uuid,uuid,text,text,uuid)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.kouponly_decide_student_verification(uuid,uuid,text,text,uuid,text[],text)','EXECUTE');
   assert not has_function_privilege('authenticated','public.couponly_review_verification_request(uuid,text,text)','EXECUTE');
   perform set_config('request.jwt.claim.sub',applicant::text,true);
   perform set_config('request.jwt.claim.role','authenticated',true);

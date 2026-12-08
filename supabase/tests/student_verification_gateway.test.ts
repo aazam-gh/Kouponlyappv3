@@ -1,60 +1,69 @@
-// Exercise the real gateway handler without sending email or making network requests.
-Deno.test('personal emails can receive codes but unconfirmed applicants cannot upload', async () => {
-  const originalServe=Deno.serve, originalFetch=globalThis.fetch, originalInterval=globalThis.setInterval;
-  const timers:ReturnType<typeof setInterval>[]=[];
-  globalThis.setInterval=((...args:Parameters<typeof setInterval>)=>{ const timer=originalInterval(...args);timers.push(timer);return timer; }) as typeof setInterval;
-  const keys=['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY'];
-  const originalEnv=keys.map(key=>Deno.env.get(key));
-  let handler:(request:Request)=>Promise<Response>;
-  let confirmed=false;
-  let saved: Record<string, unknown> | undefined;
-  const calls:string[]=[];
-  try {
-    Deno.env.set(keys[0],'https://policy-test.invalid');
-    Deno.env.set(keys[1],'test-anon-key'); Deno.env.set(keys[2],'test-service-key');
-    (Deno as any).serve=(callback:typeof handler)=>{handler=callback;return {};};
-    globalThis.fetch=async(input,init)=>{
-      const request=new Request(input,init),path=new URL(request.url).pathname;
-      calls.push(path);
-      if(path==='/auth/v1/user')return Response.json({id:'applicant',email:'student@gmail.com',email_confirmed_at:confirmed?'2026-12-07T01:00:00.000Z':null});
-      if(path==='/rest/v1/couponly_verification_requests') {
-        if(request.method==='POST') { saved=await request.json(); return Response.json({id:'request-1'}); }
-        return Response.json(null);
-      }
-      if(path.startsWith('/storage/v1/object/kouponly-student-documents/')) {
-        if(request.headers.get('content-type')!=='image/png')throw Error('Image type was not derived from the file');
-        return Response.json({Key:path});
-      }
-      if(path==='/rest/v1/rpc/couponly_increment_rate_limit')return Response.json(true);
-      if(path==='/rest/v1/couponly_students')return Response.json([]);
-      if(path==='/auth/v1/otp')return Response.json({});
-      throw Error('Unexpected network request: '+path);
-    };
-    await import('../functions/kouponly-mobile-action/index.ts');
-    const invoke = (action: string, data: Record<string, unknown>, authenticated = false) =>
-      handler!(new Request('https://gateway.invalid',{method:'POST',headers:authenticated?{Authorization:'Bearer test-user'}:{},body:JSON.stringify({action,data})}));
-    for(const purpose of ['signup','login','verification']) {
-      calls.length=0;
-      const response=await invoke('sendOtp',{email:'student@gmail.com',purpose});
-      if(response.status!==200 || !calls.includes('/auth/v1/otp'))throw Error('Personal email could not receive a code');
-    }
-    const details={firstName:'Test',lastName:'Student'};
-    if((await invoke('submitVerificationRequest',{email:'student@gmail.com',details})).status!==401)throw Error('Anonymous upload was allowed');
-    if((await invoke('submitVerificationRequest',{email:'student@gmail.com',details},true)).status!==403)throw Error('Unconfirmed upload was allowed');
-    confirmed=true;
-    if((await invoke('submitVerificationRequest',{email:'somebody@gmail.com',details},true)).status!==403)throw Error('Upload for another email was allowed');
-    if((await invoke('submitVerificationRequest',{email:'student@gmail.com',details,idImageBase64:btoa('no image')},true)).status!==400)throw Error('Non-image evidence was allowed');
-    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/j1sAAAAASUVORK5CYII=";
-    const uploaded = await invoke('submitVerificationRequest',{email:'student@gmail.com',details,idImageBase64:png},true);
-    const result = await uploaded.json();
-    if(uploaded.status!==200 || result.requestId!=='request-1' || !result.statusToken)throw Error('Document was not submitted');
-    if(saved?.applicant_id!=='applicant' || saved?.email!=='student@gmail.com' || saved?.status_token_hash===result.statusToken)throw Error('Document was not bound to the authenticated applicant');
-    if(!String(saved.id_image_path).endsWith('.png'))throw Error('The stored file did not use the detected image type');
-  } finally {
-    timers.forEach(timer=>clearInterval(timer));globalThis.setInterval=originalInterval;
-    Deno.serve=originalServe;globalThis.fetch=originalFetch;
-    keys.forEach((key,i)=>originalEnv[i]===undefined?Deno.env.delete(key):Deno.env.set(key,originalEnv[i]!));
+import { studentDetails, studentDocument } from "../functions/_shared/student-registration.ts";
+
+Deno.test("registration validates all five details and normalizes contact information", () => {
+  const values = {fullName:"  Jiya   Kumar  ",dob:"1999-02-28",phone:"0091 (91234) 56780",email:" JIYA@EXAMPLE.NET ",universityId:"rajagiri-engineering"};
+  const identity = studentDetails(values);
+  if (identity.fullName !== "Jiya Kumar" || identity.phone !== "+919123456780" || identity.email !== "jiya@example.net") {
+    throw new Error("Registration identity was not normalized");
   }
+  for (const key of Object.keys(values)) {
+    let failed = false;
+    try { studentDetails({...values,[key]:""}); } catch { failed = true; }
+    if (!failed) throw new Error("Registration accepted a missing " + key);
+  }
+  for (const invalid of [{dob:"1999-02-29"}, {dob:"2020-01-01"}, {phone:"9123456780"}]) {
+    let failed = false;
+    try { studentDetails({...values,...invalid}); } catch { failed = true; }
+    if (!failed) throw new Error("Registration accepted an invalid date or phone");
+  }
+});
+
+Deno.test("student documents are admitted according to actual file bytes and size", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/j1sAAAAASUVORK5CYII=";
+  if (studentDocument(png).type !== "image/png") throw new Error("PNG content classification");
+  if (studentDocument(btoa("%PDF-1.6\n%%EOF\n")).type !== "application/pdf") throw new Error("PDF content classification");
+  if (studentDocument(btoa("\0\0\0\x14ftypheic\0\0\0\0")).type !== "image/heic") throw new Error("HEIC content classification");
+  for (const invalid of ["garbage!", btoa("<html>fake document</html>"), "A".repeat(7_000_000)]) {
+    let failed = false;
+    try { studentDocument(invalid); } catch { failed = true; }
+    if (!failed) throw new Error("Registration accepted an invalid upload");
+  }
+});
+
+Deno.test("registration gateway blocks duplicates before uploads and never creates users before email OTP", async () => {
+  const {studentRegistration} = await import("../functions/_shared/student-registration.ts");
+  const calls: string[] = [];
+  const id = "129cb371-f6c2-47c5-972b-bdd666ac4ece";
+  const secret = "0".repeat(64);
+  const details = studentDetails({fullName:"Jiya Kumar",dob:"1999-02-28",phone:"+919123456780",email:"jiya@example.net",universityId:"rajagiri-engineering"});
+  let allowed = true;
+  const row = {id, details, documents:[], otp_hash:null, otp_expires_at:null, expires_at:new Date(Date.now()+60000).toISOString()};
+  const table = {
+    select: () => table, eq: () => table, gt: () => table, insert: () => table,
+    single: () => Promise.resolve({data:{id}}), maybeSingle: () => Promise.resolve({data:row}),
+  };
+  const service = {
+    rpc: (name:string) => { calls.push(name); return Promise.resolve({data:allowed}); },
+    from: (name:string) => { calls.push(name); return table; },
+    storage:{from:() => ({})},
+    auth:{admin:{createUser:() => { calls.push("create-auth-user"); }}},
+  };
+  const context = {service,client:{},serviceKey:"test",randomToken:() => secret,sha256:(value:string) => Promise.resolve(value),
+    rate:() => Promise.resolve(), ip:"127.0.0.1", user:null};
+  const initial = await studentRegistration({...context,action:"beginStudentRegistration",data:details});
+  if (!("draftId" in initial) || initial.draftId !== id || initial.secret !== secret) throw new Error("No authenticated draft token");
+  allowed = false;
+  try {
+    await studentRegistration({...context,action:"beginStudentRegistration",data:details});
+    throw new Error("Duplicate accepted");
+  } catch (error) { if ((error as {code?:string}).code !== "DUPLICATE_REGISTRATION") throw error; }
+  for (const action of ["sendStudentRegistrationCode","finishStudentRegistration"]) {
+    let failed = false;
+    try { await studentRegistration({...context,action,data:{draftId:id,secret,code:"123456"}}); }
+    catch (error) { failed = (error as {status?:number}).status === 400; }
+    if (!failed) throw new Error("Gateway allowed invalid transition " + action);
+  }
+  if (calls.includes("create-auth-user")) throw new Error("Auth account was provisioned too early");
 });
 
 Deno.test("a failed decision email stays queued and a successful retry clears it", async () => {
@@ -76,7 +85,7 @@ Deno.test("a failed decision email stays queued and a successful retry clears it
       const outbound = new Request(input,init);
       const body = await outbound.json();
       if (!outbound.url.startsWith("https://api.resend.com/") || outbound.headers.get("Idempotency-Key") !== "student-verification/request-1/approved" ||
-        body.to[0] !== request.email || !body.subject.includes("approved")) throw Error("Wrong decision email");
+        body.to[0] !== request.email || !body.subject.includes("verified")) throw Error("Wrong decision email");
       attempts++;
       return Response.json({}, { status: responseStatus });
     };

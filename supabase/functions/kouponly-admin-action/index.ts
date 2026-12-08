@@ -1,3 +1,4 @@
+import { REJECTION_REASONS, VERIFICATION_FIELDS, verificationDetail } from "../_shared/student-verification-review.ts";
 import { sendVerificationDecision } from "../_shared/verification-email.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { summarizeTickets, processNotificationReceipts } from "../_shared/push.ts";
@@ -238,6 +239,96 @@ Deno.serve(async (request) => {
           throw error;
         }
       }
+      case "listRegistrationInstitutions": {
+        requireAdmin();
+        const {data:institutions,error}=await service.rpc("kouponly_registration_institutions");
+        if(error)throw error;
+        return response({institutions});
+      }
+      case "saveRegistrationInstitution": {
+        requireAdmin();
+        const name=String(data.name||"").trim(), description=String(data.details||"").trim();
+        if(!name || name.length>180 || description.length>1000 || typeof data.active!=="boolean")fail("Enter valid institution details.");
+        const id=data.id ? String(data.id) : crypto.randomUUID();
+        const {data:current,error:currentError}=await service.from("couponly_universities").select("payload").eq("id",id).maybeSingle();
+        if(currentError)throw currentError;
+        const {error}=await service.from("couponly_universities").upsert({
+          id,name,active:data.active,payload:{...current?.payload,registrationDetails:description},updated_at:new Date().toISOString(),
+        });
+        if(error)throw error;
+        await insertAudit(service,user.id,action,"university",id);
+        return response({success:true});
+      }
+      case "listVerificationRequests": {
+        requireAdmin();
+        const {data:queue,error}=await service.rpc("kouponly_verification_directory",{
+          p_search:String(data.search||"").trim().slice(0,200),p_status:String(data.status||"all"),
+          p_institution:data.institution||null,p_date:data.date||null,p_page:Math.max(1,Math.min(1000,Math.trunc(Number(data.page)||1))),
+        });
+        if(error)throw error;
+        return response(queue);
+      }
+      case "getVerificationRequest": {
+        requireAdmin();
+        const {data:row,error}=await service.from("couponly_verification_requests").select(VERIFICATION_FIELDS)
+          .eq("id",String(data.id||"")).maybeSingle();
+        if(error)throw error;
+        if(!row)fail("Verification request not found",404);
+        return response(await verificationDetail(service,row));
+      }
+      case "listDuplicateRegistrations": {
+        requireAdmin();
+        const page=Math.max(1,Math.min(1000,Math.trunc(Number(data.page)||1))),pageSize=20;
+        const query=service.from("kouponly_duplicate_registrations").select("*",{count:"exact"})
+          .order("created_at",{ascending:false}).order("id",{ascending:false}).range((page-1)*pageSize,page*pageSize-1);
+        if(data.id)query.eq("id",String(data.id));
+        if(data.status==="open")query.is("reviewed_at",null);
+        if(data.status==="reviewed")query.not("reviewed_at","is",null);
+        const {data:alerts,error,count}=await query;
+        if(error)throw error;
+        return response({alerts,total:count,pageSize});
+      }
+      case "reviewDuplicateRegistration": {
+        requireAdmin();
+        const {error}=await service.rpc("kouponly_review_duplicate",{
+          p_id:data.id,p_actor:user.id,p_resolution:data.resolution,p_comments:data.comments,
+        });
+        if(error)throw error;
+        return response({success:true});
+      }
+      case "getStudentVerificationProfile": {
+        requireAdmin();
+        const id=String(data.id||"");
+        const [student,requests,audit,alerts]=await Promise.all([
+          service.from("couponly_students").select("id,verification_method,verification_status,first_name,last_name,date_of_birth,phone,email,university_id").eq("id",id).maybeSingle(),
+          service.from("couponly_verification_requests").select(VERIFICATION_FIELDS).eq("student_id",id).order("submitted_at",{ascending:false}),
+          service.from("couponly_admin_audit_log").select("actor_id,action,details,created_at").eq("entity_type","student").eq("entity_id",id)
+            .eq("action","revoke_verification").order("created_at",{ascending:false}),
+          service.from("kouponly_duplicate_registrations").select("id,created_at,resolution").contains("matches",[{accountId:id}])
+            .order("created_at",{ascending:false}).limit(30),
+        ]);
+        if(student.error||requests.error||audit.error||alerts.error)throw student.error||requests.error||audit.error||alerts.error;
+        if(!student.data)fail("Student not found",404);
+        return response({student:student.data,history:await Promise.all((requests.data||[]).map(row=>verificationDetail(service,row))),
+          audit:audit.data,alerts:alerts.data});
+      }
+      case "correctStudentPhone": {
+        requireAdmin();
+        const phone=String(data.phone||"").trim().replace(/[\s()-]/g,"").replace(/^00/,"+");
+        const {error}=await service.rpc("kouponly_correct_student_phone",{
+          p_uid:data.id,p_actor:user.id,p_phone:phone,p_reason:data.reason,
+        });
+        if(error)throw error;
+        return response({success:true});
+      }
+      case "revokeStudentVerification": {
+        requireAdmin();
+        const {error}=await service.rpc("kouponly_revoke_student",{
+          p_uid:data.id,p_actor:user.id,p_reason:data.reason,p_request_documents:data.requestDocuments===true,
+        });
+        if(error)throw error;
+        return response({success:true});
+      }
       case "approveVerificationRequest":
       case "rejectVerificationRequest": {
         requireAdmin();
@@ -248,6 +339,11 @@ Deno.serve(async (request) => {
           .select("email,applicant_id,status,id_image_path,expires_at").eq("id",id).maybeSingle();
         if(requestError)throw requestError;
         if(!request)fail("Verification request not found",404);
+        const reasons: string[] = Array.isArray(data.reasons) ? [...new Set<string>(data.reasons)] : [];
+        const comments=String(data.comments||"").trim().slice(0,2000);
+        if(decision==="rejected" && (!reasons.length || reasons.some(reason=>!Object.hasOwn(REJECTION_REASONS,reason)) ||
+           (reasons.includes("other") && !comments)))fail("Select rejection reasons and specify an explanation for Other.");
+        const rejectionText=reasons.map(reason=>REJECTION_REASONS[reason]).join("; ");
         let applicant = request.applicant_id;
         if (decision==="approved" && request.status==="pending" && request.id_image_path &&
             (!request.expires_at || Date.parse(request.expires_at)>Date.now()) && !applicant) {
@@ -256,7 +352,7 @@ Deno.serve(async (request) => {
           applicant = (existing || await createAuthUser(service,{email:request.email,password:randomPassword()})).id;
         }
         const {error} = await service.rpc("kouponly_decide_student_verification",{
-          p_request_id:id,p_actor:user.id,p_decision:decision,p_reason:data.rejectionReason || null,p_applicant:applicant,
+          p_request_id:id,p_actor:user.id,p_decision:decision,p_reason:rejectionText || null,p_applicant:applicant,p_reasons:reasons,p_comments:comments || null,
         });
         if(error)throw error;
         const emailSent = await sendVerificationDecision(service,id).catch(() => false);
@@ -281,17 +377,6 @@ Deno.serve(async (request) => {
           };
         }));
         return response({requests,total:count || 0,pageSize});
-      }
-      case "deleteVerificationRequest": {
-        requireAdmin();
-        const id=String(data.verificationRequestId||"");
-        const {data:req,error}=await service.from("couponly_verification_requests").select("id_image_path").eq("id",id).maybeSingle();
-        if(error)throw error;if(!req)fail("Verification request not found",404);
-        if(req.id_image_path)await service.storage.from("kouponly-student-documents").remove([String(req.id_image_path).replace(/^(?:couponly|kouponly)-student-documents\//,"")]);
-        const {error:deleteError}=await service.from("couponly_verification_requests").delete().eq("id",id);
-        if(deleteError)throw deleteError;
-        await insertAudit(service,user.id,action,"verification_request",id);
-        return response({success:true});
       }
       case "sendNotification": {
         requireAdmin();

@@ -13,6 +13,8 @@ type AuthValue = {
   user: User | null;
   loading: boolean;
   isGuest: boolean;
+  reverificationRequested: boolean;
+  studentVerification: "pending" | "verified" | "revoked" | null;
   recoveryMode: boolean;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (name: string, email: string, password: string, referralCode?: string) => Promise<AuthResult>;
@@ -28,7 +30,7 @@ type AuthValue = {
 
 const noConfig = async (): Promise<AuthResult> => ({ error: 'Authentication is not configured for this build.' });
 const AuthContext = createContext<AuthValue>({
-  session: null, user: null, loading: true, isGuest: true, recoveryMode: false,
+  session: null, user: null, loading: true, isGuest: true, reverificationRequested: false, studentVerification: null, recoveryMode: false,
   signIn: noConfig, signUp: noConfig, sendReset: noConfig, updatePassword: noConfig,
   updateEmail: noConfig, refreshSession: noConfig, signOut: async () => {},
   refreshStudentAccess: async () => {}, deleteAccount: noConfig, clearRecovery: () => {},
@@ -77,12 +79,14 @@ async function handleAuthUrl(url: string, setRecoveryMode: (value: boolean) => v
   if (value('type') === 'recovery') setRecoveryMode(true);
 }
 
-async function accountAccess(uid: string): Promise<'student' | 'admin' | 'incomplete'> {
+async function accountAccess(uid: string): Promise<'student' | 'admin' | 'incomplete' | 'pending' | 'revoked' | 'reverification'> {
   const { data: allowed, error: policyError } = await getSupabase().rpc('kouponly_student_email_allowed');
   if (policyError) throw policyError;
-  if (allowed !== true) return 'incomplete';
-  const { data, error } = await getSupabase().from('kouponly_students').select('id').eq('id', uid).maybeSingle();
+  const { data, error } = await getSupabase().from('kouponly_students').select('verification_status,reverification_requested_at').eq('id', uid).maybeSingle();
   if (error) throw error;
+  if (data?.verification_status === 'revoked' && data.reverification_requested_at) return 'reverification';
+  if (data?.verification_status === 'pending' || data?.verification_status === 'revoked') return data.verification_status;
+  if (allowed !== true) return 'incomplete';
   if (data) return 'student';
   const { data: admin, error: roleError } = await getSupabase().rpc('kouponly_is_benefits_admin');
   if (roleError) throw roleError;
@@ -93,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [recoveryMode, setRecoveryMode] = useState(false);
-  const [studentStatus, setStudentStatus] = useState<'none' | 'checking' | 'student' | 'admin' | 'incomplete' | 'error'>('none');
+  const [studentStatus, setStudentStatus] = useState<'none' | 'checking' | 'student' | 'admin' | 'incomplete' | 'pending' | 'revoked' | 'reverification' | 'error'>('none');
   const [accessOwner,setAccessOwner]=useState<string>();
   const sessionOwner=useRef<string|undefined>(undefined);sessionOwner.current=session?.user.id;
   const accessRequest=useRef(0);
@@ -147,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const uid = currentUser?.id;
     if (!uid || uid!==sessionOwner.current) return;
     const request=++accessRequest.current;
-    setStudentStatus(status => status === 'student' || status === 'admin' ? status : 'checking');
+    setStudentStatus(status => ['student','admin','pending','revoked','reverification'].includes(status) ? status : 'checking');
     try {
       const status=await accountAccess(uid);
       if(uid===sessionOwner.current&&request===accessRequest.current){setAccessOwner(uid);setStudentStatus(status);}
@@ -161,7 +165,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const listener=AppState.addEventListener('change', state => {
       if(state==='active' && sessionOwner.current) void refreshStudentAccess().catch(() => {});
     });
-    return () => listener.remove();
+    const poll = setInterval(() => { if (AppState.currentState === 'active' && sessionOwner.current) void refreshStudentAccess().catch(() => {}); }, 30000);
+    return () => { listener.remove(); clearInterval(poll); };
   }, [refreshStudentAccess]);
 
   useEffect(() => {
@@ -241,12 +246,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) { return { error: authError(error) }; }
   }, []);
 
-  const studentUser = accessOwner===session?.user.id && (studentStatus === 'student' || studentStatus === 'admin') ? session?.user ?? null : null;
+  const studentUser = accessOwner===session?.user.id && ['student','admin','pending','revoked','reverification'].includes(studentStatus) ? session?.user ?? null : null;
   const value = useMemo<AuthValue>(() => ({
     session,
     user: studentUser,
     loading: loading || Boolean(session && (accessOwner !== session.user.id || studentStatus === 'checking')),
     isGuest: !studentUser,
+    reverificationRequested: studentStatus === "reverification",
+    studentVerification: !studentUser ? null : studentStatus === "student" ? "verified" : studentStatus === "reverification" ? "revoked" : studentStatus === "pending" || studentStatus === "revoked" ? studentStatus : null,
     recoveryMode,
     signIn,
     signUp,

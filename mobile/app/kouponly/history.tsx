@@ -26,10 +26,9 @@ export default function KouponlyHistoryScreen() {
   useCatalogue(isFocused && Boolean(user));
   React.useEffect(() => {
     if (user || authLoading || !isFocused) return;
-    Alert.alert(t('guest_auth_required_title'), t('guest_history_message'), [
+    Alert.alert('Log in to continue', t('guest_history_message'), [
       { text: t('cancel'), style: 'cancel' },
       { text: t('onboarding_login_action'), onPress: () => router.push({ pathname: '/kouponly/onboarding', params: { flow: 'login' } } as any) },
-      { text: t('onboarding_sign_up'), onPress: () => router.push('/kouponly/welcome' as any) },
     ]);
     router.replace('/kouponly/profile' as any);
   }, [user?.id, authLoading, isFocused, t]);

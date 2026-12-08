@@ -23,7 +23,8 @@ export default function VerificationStatusBanner() {
       try {
         const result = await getCouponlyVerificationStatus(value.requestId, value.statusToken);
         approved = result.status === 'approved';
-        if (['rejected', 'cancelled', 'expired', 'profile_completed'].includes(result.status)) { await clearPendingVerification(); if (active) setPending(null); return; }
+        if (result.status === 'rejected') { if (active) setPending(null); return; }
+        if (['cancelled', 'expired', 'profile_completed'].includes(result.status)) { await clearPendingVerification(); if (active) setPending(null); return; }
       } catch { /* Keep the status entry available while offline. */ }
       if (active) setPending({ ...value, approved });
     })();

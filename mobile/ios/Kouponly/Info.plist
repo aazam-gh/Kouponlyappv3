@@ -51,6 +51,8 @@
     <string>Kouponly uses your location to show nearby partners and offers.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to access your microphone</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Kouponly uses your camera to photograph proof of student enrolment.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Kouponly uses your photo library so you can choose a profile photo or attach a photo of your student ID for verification.</string>
     <key>NSUserActivityTypes</key>

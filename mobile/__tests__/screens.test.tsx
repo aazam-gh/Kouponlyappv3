@@ -168,9 +168,14 @@ describe('mobile showcase states', () => {
     await wrapper(<WorkScreen />);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/kouponly/map'));
   });
-  it.each(['online','inStore'] as const)('requires sign-in for %s redemption', async (mode) => {
-    const view = await wrapper(<RedemptionSheet visible id="deal-101-1" title="Test Kitchen" mode={mode} onClose={jest.fn()}/>);
-    await waitFor(()=>expect(view.getByText('Sign in to redeem')).toBeTruthy());
+  it.each(['online','inStore'] as const)('offers a dismissible registration prompt for %s redemption', async (mode) => {
+    const close = jest.fn();
+    const view = await wrapper(<RedemptionSheet visible id="deal-101-1" title="Test Kitchen" mode={mode} onClose={close}/>);
+    await waitFor(()=>expect(view.getByText('Create an account to redeem this discount')).toBeTruthy());
+    expect(view.getByText('Sign Up')).toBeTruthy();
+    expect(view.getByText('Log In')).toBeTruthy();
+    await fireEvent.press(view.getByText('Continue Browsing'));
+    expect(close).toHaveBeenCalledTimes(1);
     expect(view.queryByTestId('confirm-redemption')).toBeNull();
     expect(view.queryByPlaceholderText(/PIN/)).toBeNull();
   });

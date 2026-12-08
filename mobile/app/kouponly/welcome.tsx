@@ -1,6 +1,6 @@
 import ScalePressable from '@/components/ScalePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -18,17 +18,10 @@ import ProfileSprites from '@/components/profile/ProfileSprites';
 
 export default function OnboardingScreen() {
     const router = useRouter();
-    const params = useLocalSearchParams<{ intent?: string; prefillEmail?: string }>();
     const { width } = useWindowDimensions();
     const { t } = useTranslation();
     const { theme } = useAppTheme();
     const { isRTL } = useAppLocale();
-    const signupParams = {
-        flow: 'signup',
-        ...(typeof params.prefillEmail === 'string' ? { email: params.prefillEmail } : {}),
-    };
-    const handleCreateAccount = () => router.push({ pathname: '/kouponly/onboarding', params: signupParams } as any);
-
     const handleLogin = () => {
         router.push({
             pathname: '/kouponly/onboarding',
@@ -40,8 +33,6 @@ export default function OnboardingScreen() {
         void markFirstRunComplete();
         router.replace('/kouponly' as any);
     };
-
-    if (params.intent === 'create') return <Redirect href={{ pathname: '/kouponly/onboarding', params: signupParams } as any} />;
 
     return (
         <View style={styles.container}>
@@ -78,16 +69,6 @@ export default function OnboardingScreen() {
                                     </ScalePressable>
                                 </OnboardingGlowMotion>
                             </OnboardingButtonMotion>
-                            <ScalePressable
-                                style={[styles.createAccountButton, { borderColor: theme.actionSolid }]}
-                                onPress={handleCreateAccount}
-                                activeOpacity={0.85}
-                                accessibilityRole="button"
-                            >
-                                <Text style={[styles.createAccountButtonText, { color: theme.brandText }]}>
-                                    {t('onboarding_v2_create_account')}
-                                </Text>
-                            </ScalePressable>
                             <ScalePressable
                                 style={styles.guestButton}
                                 onPress={handleGuest}
@@ -148,19 +129,6 @@ const styles = StyleSheet.create({
         ...Typography.getTextVariantStyle('bodyStrong'),
         fontSize: 15,
         textDecorationLine: 'underline',
-    },
-    createAccountButton: {
-        width: '100%',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 52,
-        marginTop: 12,
-        borderRadius: 28,
-        borderWidth: 1.5,
-    },
-    createAccountButtonText: {
-        ...Typography.getTextVariantStyle('bodyStrong'),
-        fontSize: 17,
     },
     button: {
         width: '100%',

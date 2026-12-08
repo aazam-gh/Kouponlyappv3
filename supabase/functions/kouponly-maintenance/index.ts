@@ -28,24 +28,46 @@ async function cleanExpiredVerificationRequests(service: any) {
     .eq("status", "pending").lte("expires_at", now);
   if (error) throw error;
 
-  const retention = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: reviewed, error: reviewedError } = await service.from("couponly_verification_requests")
-    .select("id,id_image_path").not("id_image_path", "is", null)
-    .or("status.eq.expired,and(status.in.(approved,rejected),reviewed_at.lte."+retention+")").limit(500);
+  const daysAgo = (days: number) => new Date(Date.now()-days*86_400_000).toISOString();
+  const {data:reviewed,error:reviewedError} = await service.from("couponly_verification_requests")
+    .select("id,id_image_path,documents")
+    .or("status.in.(expired,cancelled),and(status.eq.rejected,reviewed_at.lte."+daysAgo(30)+
+      "),and(status.in.(approved,profile_completed),reviewed_at.lte."+daysAgo(365)+")")
+    .or("id_image_path.not.is.null,documents.neq.[]").limit(200);
   if (reviewedError) throw reviewedError;
   let removedReviewed = 0;
-  for (let offset = 0; offset < (reviewed || []).length; offset += 20) {
-    const page = reviewed!.slice(offset, offset + 20);
-    const removable: string[] = [];
-    for (const row of page) {
-      if (await removeDocuments(service, row.id_image_path ? [row.id_image_path] : [])) removable.push(row.id);
-    }
-    if (!removable.length) continue;
-    const { error: deleteError } = await service.from("couponly_verification_requests").update({ id_image_path: null }).in("id", removable);
-    if (deleteError) throw deleteError;
-    removedReviewed += removable.length;
+  for (const row of reviewed || []) {
+    const paths = [row.id_image_path, ...row.documents.map(({path}: {path:string}) => path)].filter(Boolean);
+    if (!await removeDocuments(service, paths)) continue;
+    const {error:clearError} = await service.from("couponly_verification_requests")
+      .update({id_image_path:null,documents:[]}).eq("id",row.id);
+    if (clearError) throw clearError;
+    removedReviewed++;
   }
-  return { expiredPending: expiredCount || 0, removedReviewed };
+  const {data:drafts,error:draftError} = await service.from("kouponly_registration_drafts")
+    .select("id,documents,completed_request_id").lt("expires_at",now).limit(200);
+  if (draftError) throw draftError;
+  for (const draft of drafts || []) {
+    const prefix = "registration/"+draft.id;
+    const {data:objects,error:listError} = await service.storage.from("kouponly-student-documents").list(prefix,{limit:100});
+    if (listError) throw listError;
+    const retained = new Set(draft.completed_request_id ? draft.documents.map(({path}: {path:string}) => path) : []);
+    const paths = (objects || []).map(({name}: {name:string}) => prefix+"/"+name).filter((path: string) => !retained.has(path));
+    if (!await removeDocuments(service,paths)) continue;
+    if (!draft.completed_request_id) {
+      const {error:discardError} = await service.rpc("kouponly_discard_registration_identity",{p_draft:draft.id});
+      if (discardError) throw discardError;
+    }
+    const {error:deleteError} = await service.from("kouponly_registration_drafts").delete().eq("id",draft.id);
+    if (deleteError) throw deleteError;
+  }
+  const {error:alertError} = await service.from("kouponly_duplicate_registrations").delete().lt("created_at",daysAgo(180));
+  if (alertError) throw alertError;
+  const {error:pruneError} = await service.from("couponly_verification_requests").delete()
+    .eq("status","rejected").lt("reviewed_at",daysAgo(180)).eq("decision_email_pending",false)
+    .is("id_image_path",null).eq("documents","[]");
+  if (pruneError) throw pruneError;
+  return {expiredPending:expiredCount || 0,removedReviewed};
 }
 
 async function cleanTransientRows(service: any) {
@@ -72,11 +94,11 @@ Deno.serve(async (request) => {
   try {
     const { action } = await request.json();
     if (action === "processNotificationReceipts") {
-      const receipts = await processNotificationReceipts(service);
       const {data:queued,error} = await service.from("couponly_verification_requests")
-        .select("id").eq("decision_email_pending",true).order("reviewed_at").limit(25);
+        .select("id").or("decision_email_pending.eq.true,decision_push_tokens.neq.{}").order("reviewed_at").limit(25);
       if (error) throw error;
       const results = await Promise.all((queued || []).map(({id}) => sendVerificationDecision(service,id).catch(() => false)));
+      const receipts = await processNotificationReceipts(service);
       return json({...receipts,verificationEmailsSent:results.filter(Boolean).length});
     }
     if (action !== "dailyMaintenance") return json({ error: "Unknown maintenance action" }, 400);

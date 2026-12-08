@@ -26,7 +26,7 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const { isDark, theme } = useAppTheme();
   const { isRTL } = useAppLocale();
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { user, loading: authLoading, signOut, studentVerification, reverificationRequested } = useAuth();
   const isGuest = !user;
   const endGuestSession = signOut;
   const { profile, avatarUrl } = useProfile();
@@ -126,13 +126,6 @@ export default function ProfileScreen() {
                 >
                   <Text style={[styles.guestPrimaryActionText, { color: theme.onActionSolid }]}>{t('onboarding_login_action')}</Text>
                 </ScalePressable>
-                <ScalePressable
-                  style={styles.guestSecondaryAction}
-                  onPress={() => { void endGuestSession().finally(() => router.push('/kouponly/welcome' as any)); }}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.guestSecondaryActionText, { color: theme.text }]}>{t('onboarding_sign_up')}</Text>
-                </ScalePressable>
               </View>
             </View>
           </View>
@@ -204,6 +197,14 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {studentVerification ? <Text style={[styles.guestProfileBody, {color: theme.mutedText}]}>
+          {({pending:'Student verification pending',verified:'Verified student',revoked:'Student verification revoked'})[studentVerification]}
+        </Text> : null}
+        {studentVerification === 'revoked' && reverificationRequested ? <MenuItem
+          icon="card-outline" label="Submit updated student documents"
+          onPress={() => router.push({pathname:'/kouponly/onboarding',params:{flow:'signup',reverify:'true'}} as any)}
+          isRTL={isRTL}
+        /> : null}
         <View style={styles.menuContainer}>
           <MenuItem
             icon="person-outline"
@@ -401,18 +402,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  guestSecondaryAction: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   guestPrimaryActionText: {
-    fontSize: 14,
-    ...Typography.getTextVariantStyle('bodyStrong'),
-  },
-  guestSecondaryActionText: {
     fontSize: 14,
     ...Typography.getTextVariantStyle('bodyStrong'),
   },

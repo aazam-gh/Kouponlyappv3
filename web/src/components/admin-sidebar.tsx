@@ -34,7 +34,7 @@ const data = {
     { title: "Vendors & offers", url: "/admin/vendors", icon: IconMapPin },
     { title: "Students", url: "/admin/students", icon: IconUsers },
     { title: "Transactions", url: "/admin/transactions", icon: IconReceipt },
-    { title: "Verification", url: "/admin/verification-requests", icon: IconUserCheck },
+    { title: "Student Verification", url: "/admin/verification-requests", icon: IconUserCheck },
     { title: "Vendor Requests", url: "/admin/vendor-requests", icon: IconMapPin },
   ],
   navContent: [

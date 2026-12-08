@@ -9,7 +9,7 @@ import { router, Stack, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import React from "react";
 import { StatusBar } from "expo-status-bar";
-import { AppState, LogBox, View } from "react-native";
+import { Alert, AppState, LogBox, View } from "react-native";
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -31,7 +31,9 @@ import { queryClient } from '@/utils/queryClient';
 import { AnalyticsProvider } from '@/lib/analytics';
 import { usePostHog } from 'posthog-react-native';
 import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
-import { hasCompletedFirstRun, markFirstRunComplete } from '@/lib/first-run';
+import { markFirstRunComplete } from '@/lib/first-run';
+import { clearPendingVerification, getPendingVerification } from '@/lib/verification-pending';
+import { getCouponlyVerificationStatus } from '@/lib/couponlyBackend';
 
 // The app deliberately applies the student's reduced-motion preference globally.
 LogBox.ignoreLogs(['[Reanimated] Reduced motion setting is overwritten with mode']);
@@ -41,17 +43,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export const unstable_settings = { anchor: "(tabs)" };
 
-type FirstRunStatus = 'checking' | 'new' | 'existing';
-
-function AppNavigation({ firstRunStatus }: { firstRunStatus: Exclude<FirstRunStatus, 'checking'> }){
+function AppNavigation(){
   const theme=useAppTheme();
-  const { user, session }=useAuth();
+  const { user, session, signOut }=useAuth();
   const posthog=usePostHog();
   const segments=useSegments();
   const screen=segments.filter(segment=>!segment.startsWith('(')).join('/')||'home';
   const isHomeRoute=segments[0]==='(tabs)'&&(screen==='home'||screen==='index');
   const previousUserId=React.useRef<string|null>(null);
-  const firstRunRedirected=React.useRef(false);
   React.useEffect(()=>{
     const userId=session?.user.id??null;
     if(userId&&previousUserId.current&&previousUserId.current!==userId)posthog.reset();
@@ -62,13 +61,31 @@ function AppNavigation({ firstRunStatus }: { firstRunStatus: Exclude<FirstRunSta
   React.useEffect(()=>{
     posthog.screen(screen);
   },[posthog,screen]);
-  React.useEffect(()=>{
-    const routeSegments=segments as string[];
-    if(firstRunStatus!=='new'||firstRunRedirected.current)return;
-    firstRunRedirected.current=true;
-    if(routeSegments.includes('welcome'))return;
-    router.replace('/kouponly/welcome' as any);
-  },[firstRunStatus,segments]);
+  React.useEffect(() => {
+    let active = true;
+    let checking = false;
+    const checkRejection = async () => {
+      if (checking || AppState.currentState !== 'active') return;
+      checking = true;
+      try {
+        const pending = await getPendingVerification();
+        if (!pending || (session?.user.email && session.user.email !== pending.email)) return;
+        const result = await getCouponlyVerificationStatus(pending.requestId, pending.statusToken);
+        if (!active || result.status !== 'rejected') return;
+        await clearPendingVerification();
+        if (session) await signOut();
+        router.replace('/kouponly' as any);
+        Alert.alert('Your application has been rejected',
+          'Check your email for the reason. You can continue browsing as a guest and register again the next time you try to redeem a discount.',
+          [{text:'Continue Browsing'}]);
+      } catch { /* Retry on the next foreground check. */ }
+      finally { checking = false; }
+    };
+    void checkRejection();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void checkRejection(); });
+    const poll = setInterval(() => void checkRejection(), 15000);
+    return () => { active = false; listener.remove(); clearInterval(poll); };
+  }, [session?.user.id, session?.user.email, signOut]);
   React.useEffect(()=>{void setupCouponlyNotificationChannels().catch(()=>{});},[]);
   React.useEffect(()=>{
     if(!user)return;
@@ -103,7 +120,6 @@ function AppNavigation({ firstRunStatus }: { firstRunStatus: Exclude<FirstRunSta
 }
 
 export default function RootLayout(){
-  const [firstRunStatus,setFirstRunStatus]=React.useState<FirstRunStatus>('checking');
   const [loaded, fontError]=useFonts({
     'Outfit-Regular': Outfit_400Regular,
     'Outfit-SemiBold': Outfit_600SemiBold,
@@ -112,13 +128,6 @@ export default function RootLayout(){
   const onAppLayout=React.useCallback(()=>{
     if(loaded||fontError)void SplashScreen.hideAsync().catch(()=>{});
   },[loaded,fontError]);
-  React.useEffect(()=>{
-    let active=true;
-    void hasCompletedFirstRun().then(existing=>{
-      if(active)setFirstRunStatus(existing?'existing':'new');
-    });
-    return()=>{active=false};
-  },[]);
-  if((!loaded&&!fontError)||firstRunStatus==='checking')return <View style={{flex:1,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"}}><StatusBar style="dark"/><Image source={require('../assets/images/kouponly-logo.webp')} style={{width:240,height:240}} contentFit="contain" accessibilityLabel="Kouponly logo"/></View>;
-  return <View style={{flex:1}} onLayout={onAppLayout}><AnalyticsProvider><SafeAreaProvider><QueryClientProvider client={queryClient}><AppThemeProvider><LocaleProvider><ThemeProvider><AuthProvider><ProfileProvider><BenefitsProvider><CatalogueProvider><NearbyProvider><StoreProvider><AppNavigation firstRunStatus={firstRunStatus}/></StoreProvider></NearbyProvider></CatalogueProvider></BenefitsProvider></ProfileProvider></AuthProvider></ThemeProvider></LocaleProvider></AppThemeProvider></QueryClientProvider></SafeAreaProvider></AnalyticsProvider></View>;
+  if(!loaded&&!fontError)return <View style={{flex:1,backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center"}}><StatusBar style="dark"/><Image source={require('../assets/images/kouponly-logo.webp')} style={{width:240,height:240}} contentFit="contain" accessibilityLabel="Kouponly logo"/></View>;
+  return <View style={{flex:1}} onLayout={onAppLayout}><AnalyticsProvider><SafeAreaProvider><QueryClientProvider client={queryClient}><AppThemeProvider><LocaleProvider><ThemeProvider><AuthProvider><ProfileProvider><BenefitsProvider><CatalogueProvider><NearbyProvider><StoreProvider><AppNavigation/></StoreProvider></NearbyProvider></CatalogueProvider></BenefitsProvider></ProfileProvider></AuthProvider></ThemeProvider></LocaleProvider></AppThemeProvider></QueryClientProvider></SafeAreaProvider></AnalyticsProvider></View>;
 }

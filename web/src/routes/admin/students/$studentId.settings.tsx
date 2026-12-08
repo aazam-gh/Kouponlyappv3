@@ -3,6 +3,12 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
 import { adminStudentsQuery } from '@/lib/admin-students'
+import { useState } from 'react'
+import { invokeAdminAction } from '@/lib/admin-actions'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { indianTime, verificationLabel, StudentVerificationDetails, type VerificationDetail } from '@/components/admin/StudentVerificationDetails'
 import { supabase } from '@/lib/supabase'
 import { studentsSearchSchema } from './index'
 import { TransactionActivity } from '@/components/admin/TransactionActivity'
@@ -66,7 +72,81 @@ function StudentProfile() {
         {query.data?.savedItems?.map(item => <TableRow key={item.id}><TableCell>{item.vendorId ? <Link to="/admin/vendors/$vendorId/settings/branding" params={{ vendorId: item.vendorId }} className="hover:underline">{item.title}</Link> : item.title}</TableCell><TableCell>{item.type}</TableCell><TableCell>{date(item.savedAt)}</TableCell></TableRow>)}
         {!query.data?.savedItems?.length && <TableRow><TableCell colSpan={3}>No saved items yet.</TableCell></TableRow>}
       </TableBody></Table></CardContent></Card>
+      <VerificationProfile id={studentId} />
       <TransactionActivity userId={studentId} />
     </>}
   </div>
+}
+
+function VerificationProfile({id}: {id:string}) {
+  const [revoking,setRevoking] = useState(false)
+  const [reason,setReason] = useState('')
+  const [requestDocuments,setRequestDocuments] = useState(false)
+  const [correcting,setCorrecting] = useState(false)
+  const [phone,setPhone] = useState('')
+  const [contactReason,setContactReason] = useState('')
+  const query = useQuery({
+    queryKey:['student-verification-profile',id],
+    queryFn:() => invokeAdminAction<{
+      student:{verification_status:string;verification_method:string | null;phone:string | null};
+      history:VerificationDetail[];
+      audit:{actor_id:string;action:string;details:{reason?:string};created_at:string}[];
+      alerts:{id:string;resolution:string | null}[];
+    }>('getStudentVerificationProfile',{id}),
+    refetchInterval:240_000,
+  })
+  const revoke = useMutation({
+    mutationFn:() => invokeAdminAction('revokeStudentVerification',{id,reason,requestDocuments}),
+    onSuccess:() => {setRevoking(false);setReason('');setRequestDocuments(false);void query.refetch()},
+  })
+  const correct = useMutation({
+    mutationFn:() => invokeAdminAction('correctStudentPhone',{id,phone,reason:contactReason}),
+    onSuccess:() => {setCorrecting(false);setContactReason('');void query.refetch()},
+  })
+  return <Card>
+    <CardHeader><CardTitle>Student verification</CardTitle></CardHeader>
+    <CardContent className="space-y-4">
+      {query.isPending && <p role="status">Loading verification history…</p>}
+      {query.isError && <p role="alert">{query.error.message}</p>}
+      {query.data && <>
+        <p>{verificationLabel(query.data.student.verification_status)}</p>
+        {query.data.student.verification_method && <p className="text-sm text-muted-foreground">
+          {query.data.student.verification_method === 'document' ? 'Document-Based Verification' : 'Institutional Email Verification'}
+        </p>}
+        <div className="flex flex-wrap gap-2">
+          {query.data.student.verification_status === 'verified' && <Button variant="outline" onClick={() => {setRequestDocuments(false);setRevoking(true)}}>Revoke verification</Button>}
+          {['verified','revoked'].includes(query.data.student.verification_status) && <Button variant="outline" onClick={() => {setRequestDocuments(true);setRevoking(true)}}>Request updated documents</Button>}
+          <Button variant="outline" onClick={() => {correct.reset();setPhone(query.data.student.phone || '');setCorrecting(true)}}>Correct phone number</Button>
+        </div>
+        {query.data.history.map(request => <details key={request.id} className="space-y-3 rounded-lg border p-4">
+          <summary className="cursor-pointer font-medium">{verificationLabel(request.status)} · {indianTime(request.submitted_at)}</summary>
+          <StudentVerificationDetails request={request} />
+        </details>)}
+        {query.data.audit.map(event => <p key={event.created_at} className="text-sm">Verification revoked on {indianTime(event.created_at)} · {event.details.reason}</p>)}
+        {query.data.alerts.map(alert => <Link key={alert.id} className="block text-sm underline" to="/admin/verification-requests" search={{view:'duplicates',alert:alert.id}}>
+          Duplicate registration alert · {alert.resolution ? 'Reviewed' : 'Open'}
+        </Link>)}
+      </>}
+    </CardContent>
+    <Dialog open={revoking} onOpenChange={setRevoking}>
+      <DialogContent><DialogHeader><DialogTitle>{requestDocuments ? 'Request updated student documents?' : 'Revoke this student’s verification?'}</DialogTitle></DialogHeader>
+        <form className="space-y-4" onSubmit={event => {event.preventDefault();revoke.mutate()}}>
+          <p className="text-sm">This will block redemptions and giveaways. The student keeps their account and redemption history.</p>
+          <Textarea aria-label="Revocation reason" required value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} />
+          {revoke.isError && <p role="alert">{revoke.error.message}</p>}
+          <Button variant="destructive" type="submit" disabled={!reason.trim() || revoke.isPending}>{requestDocuments ? 'Request documents' : 'Confirm revocation'}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={correcting} onOpenChange={setCorrecting}>
+      <DialogContent><DialogHeader><DialogTitle>Correct registered phone number</DialogTitle></DialogHeader>
+        <form className="space-y-4" onSubmit={event => {event.preventDefault();correct.mutate()}}>
+          <Input type="tel" aria-label="Phone number with country code" placeholder="+91" required value={phone} onChange={event => setPhone(event.target.value)} />
+          <Textarea aria-label="Correction reason" required value={contactReason} onChange={event => setContactReason(event.target.value)} maxLength={2000} />
+          {correct.isError && <p role="alert">{correct.error.message}</p>}
+          <Button type="submit" disabled={!phone.trim() || !contactReason.trim() || correct.isPending}>Save correction</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </Card>
 }

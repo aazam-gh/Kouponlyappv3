@@ -13,7 +13,7 @@ export async function getPendingVerification(): Promise<PendingVerification | nu
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     const value = JSON.parse(raw) as PendingVerification;
-    if (!value.email || !value.role || !value.requestId || (value.statusToken !== null && !value.statusToken) || !value.submittedAt || Date.now() - Date.parse(value.submittedAt) > staleAfter) {
+    if (!value.email || !value.role || !value.requestId || (value.statusToken !== null && !value.statusToken) || !value.submittedAt || (!value.statusToken && Date.now() - Date.parse(value.submittedAt) > staleAfter)) {
       await clearPendingVerification();
       return null;
     }
