@@ -136,7 +136,7 @@ export default function DealDetail({ dealId, loadedDeal, preview, pendingVendor 
             /> : null}
           </View>)}
         </ScrollView>
-        <View pointerEvents="box-none" style={[s.topbar, { top: headerTopInset + (Platform.OS === 'android' ? 24 : 10) }]}>
+        <View pointerEvents="box-none" style={[s.topbar, { top: headerTopInset + (Platform.OS === 'android' ? 48 : 10) }]}>
           <AccessiblePressable accessibilityLabel="Go back" onPress={() => safeGoBack()} style={s.imageAction}><Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={24} color={C.ink} /></AccessiblePressable>
           {deal ? <AccessiblePressable accessibilityLabel="Share vendor" onPress={() => void share(deal)} style={s.imageAction}><Ionicons name="share-outline" size={22} color={C.ink} /></AccessiblePressable> : null}
         </View>
