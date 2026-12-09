@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { normalizeDigits } from '@/utils/numbers';
 import ScalePressable from '@/components/ScalePressable';
+import AndroidBottomSheetModal from '@/components/AndroidBottomSheetModal';
 import { File } from 'expo-file-system';
 import { useQuery } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,7 +11,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { InlineNotice, OnboardingField, OnboardingPrimaryButton, OnboardingScaffold, OnboardingTextButton } from '@/components/onboarding/OnboardingUI';
 import { benefitsRpc } from '@/lib/benefits';
 import { useAuth } from '@/lib/auth';
@@ -28,6 +29,11 @@ type Step = 'email' | 'code' | 'document' | 'status';
 type PickedDocument = { id: string; name: string; file: File };
 const MIME_TYPES = ['image/jpeg', 'image/png', 'image/heic', 'image/heif', 'application/pdf'];
 const DUPLICATE = 'An account already exists with these details';
+const UPLOAD_SOURCES = [
+  { source: 'camera', icon: 'camera-outline', title: 'Take a photo', detail: 'Use your camera' },
+  { source: 'gallery', icon: 'images-outline', title: 'Choose from gallery', detail: 'Select an image' },
+  { source: 'files', icon: 'folder-open-outline', title: 'Browse files', detail: 'Select from your device' },
+] as const;
 const dateValue = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 const parseDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(2000, 0, 1);
 
@@ -49,7 +55,6 @@ export default function KouponlyOnboardingScreen() {
   const [inviteCode, setInviteCode] = React.useState('');
   const [fullName, setFullName] = React.useState('');
   const [institution, setInstitution] = React.useState<{id:string; name:string}>();
-  const [institutionQuery, setInstitutionQuery] = React.useState('');
   const [institutionOpen, setInstitutionOpen] = React.useState(false);
   const institutions = useQuery({queryKey:['registration-institutions'], queryFn:registrationInstitutions, enabled: flow === 'signup' && step === 'email'});
   const [dob, setDob] = React.useState('');
@@ -58,6 +63,8 @@ export default function KouponlyOnboardingScreen() {
   const [dateDraft, setDateDraft] = React.useState(() => parseDate(''));
   const [draft, setDraft] = React.useState<RegistrationDraft>();
   const [documents, setDocuments] = React.useState<PickedDocument[]>([]);
+  const [showUploadDrawer, setShowUploadDrawer] = React.useState(false);
+  const uploadSourceAfterDismiss = React.useRef<'camera' | 'gallery' | 'files' | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [request, setRequest] = React.useState<{ requestId: string; statusToken: string | null } | null>(typeof params.requestId === 'string' ? { requestId: params.requestId, statusToken: params.statusToken ?? null } : null);
   const [status, setStatus] = React.useState<CouponlyVerificationStatus | null>(params.step === 'status' ? 'pending' : null);
@@ -182,7 +189,7 @@ export default function KouponlyOnboardingScreen() {
     finally { setBusy(false); }
   };
   const pickDocument = async (source: 'camera' | 'gallery' | 'files') => {
-    if (!draft || documents.length >= 5 || busy) return;
+    if (!draft || documents.length >= 1 || busy) return;
     setMessage(''); setBusy(true);
     try {
       let file: File;
@@ -208,6 +215,16 @@ export default function KouponlyOnboardingScreen() {
       setDocuments(current => [...current, {id, name, file}]);
     } catch (error) { handleError(error, 'Unable to upload the selected document.'); }
     finally { setUploading(false); setBusy(false); }
+  };
+  const pickDocumentFromDrawer = (source: 'camera' | 'gallery' | 'files') => {
+    setShowUploadDrawer(false);
+    if (Platform.OS === 'ios') uploadSourceAfterDismiss.current = source;
+    else setTimeout(() => void pickDocument(source), 250);
+  };
+  const onUploadDrawerDismiss = () => {
+    const source = uploadSourceAfterDismiss.current;
+    uploadSourceAfterDismiss.current = null;
+    if (source) void pickDocument(source);
   };
   const removeDocument = async (id: string) => {
     if (!draft || busy) return;
@@ -237,9 +254,9 @@ export default function KouponlyOnboardingScreen() {
     finally { setBusy(false); }
   };
 
-  const heading = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_title') : flow === 'verification' ? t('onboarding_v2_manual_email_title') : 'Let’s verify your student status'
+  const heading = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_title') : flow === 'verification' ? t('onboarding_v2_manual_email_title') : 'Verify your identity'
     : step === 'code' ? t('onboarding_v2_code_title') : step === 'document' ? `${t('onboarding_upload_id_title_prefix')} ${t('onboarding_upload_id_title_suffix')}` : 'Verification status';
-  const subtitle = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : 'Enter your details and upload proof of current enrolment to redeem discounts. You can use any personal email address.'
+  const subtitle = step === 'email' ? flow === 'login' ? t('onboarding_v2_login_subtitle') : flow === 'verification' ? t('onboarding_v2_manual_email_subtitle') : undefined
     : step === 'code' ? t('onboarding_v2_code_subtitle') : step === 'document' ? 'Upload a clear student ID or supporting document proving current enrolment.' : undefined;
   const primaryLabel = step === 'email' ? flow === 'login' ? t(isDemoLogin ? 'onboarding_login_action' : 'onboarding_v2_send_signin_code') : 'Continue to documents'
     : step === 'code' ? t('onboarding_otp_verify_button') : step === 'document' ? 'Send email code' : status === 'approved' ? 'Continue to Kouponly' : 'Continue Browsing';
@@ -292,23 +309,26 @@ export default function KouponlyOnboardingScreen() {
             <Ionicons name="calendar-outline" size={20} color={C.muted} />
           </ScalePressable>
         </View>
-        <View style={{gap: 8}}>
-          <Text style={{color:C.ink}}>College or university</Text>
-          <OnboardingTextButton label={institution?.name || 'Select your college or university'} onPress={() => setInstitutionOpen(open => !open)} disabled={busy} />
-          {institutionOpen ? <>
-            <OnboardingField label="Search institutions" value={institutionQuery} onChangeText={setInstitutionQuery} />
-            {institutions.isPending ? <Text style={styles.legal}>Loading institutions…</Text> : null}
+        <View style={{ gap: 8 }}>
+          <ScalePressable accessibilityRole="button" accessibilityLabel="Search institutions" accessibilityState={{ expanded: institutionOpen }} onPress={() => setInstitutionOpen(open => !open)} disabled={busy} style={{ minHeight: 56, borderRadius: 16, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, paddingRight: 48, flexDirection: 'row', alignItems: 'center', position: 'relative' }}>
+            <Text style={{ flex: 1, minWidth: 0, color: institution ? C.ink : C.muted }}>{institution?.name || 'Search institutions'}</Text>
+            <Ionicons name={institutionOpen ? 'chevron-up' : 'chevron-down'} size={20} color={C.muted} style={{ position: 'absolute', right: 16 }} />
+          </ScalePressable>
+          {institutionOpen ? <View style={{ maxHeight: 220, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, overflow: 'hidden' }}>
+            {institutions.isPending ? <Text style={[styles.legal, { padding: 14 }]}>Loading institutions…</Text> : null}
             {institutions.isError ? <OnboardingTextButton label="Retry loading institutions" onPress={() => void institutions.refetch()} /> : null}
-            {institutions.data?.filter(item => item.name.toLowerCase().includes(institutionQuery.trim().toLowerCase())).map(item =>
-              <OnboardingTextButton key={item.id} label={item.name} onPress={() => { setInstitution(item); setInstitutionOpen(false); }} />)}
-            {institutions.data && !institutions.data.some(item => item.name.toLowerCase().includes(institutionQuery.trim().toLowerCase())) ? <Text style={styles.legal}>No matching institutions.</Text> : null}
-          </> : null}
+            {institutions.data ? <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {institutions.data.map(item =>
+                <ScalePressable key={item.id} accessibilityRole="button" onPress={() => { setInstitution(item); setInstitutionOpen(false); }} style={({ hovered, pressed }) => ({ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: hovered || pressed ? C.soft : C.card })}>
+                  <Text style={{ flexShrink: 1, color: C.ink }}>{item.name}</Text>
+                </ScalePressable>)}
+            </ScrollView> : null}
+          </View> : null}
         </View>
-        <OnboardingField label="Phone number with country code" placeholder="+91" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={24} editable={!busy} />
+        <OnboardingField label="Phone number" value={phone} onChangeText={value => { const normalized = normalizeDigits(value); const digits = normalized.replace(/\D/g, ''); const localNumber = normalized.startsWith('+91') ? digits.slice(2) : digits; setPhone(localNumber ? `+91${localNumber}` : ''); }} keyboardType="phone-pad" autoComplete="tel" maxLength={24} editable={!busy} />
         <OnboardingField label="Invite code (optional)" value={inviteCode} onChangeText={text => setInviteCode(text.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={5} editable={!busy} />
       </> : null}
       {flow === 'signup' ? <Text style={styles.legal}>{t('onboarding_v2_legal')}</Text> : null}
-      {flow === 'signup' && !reverifying && message !== DUPLICATE ? <OnboardingTextButton label={t('onboarding_login_action')} disabled={busy} onPress={() => { setFlow('login'); setPassword(''); setMessage(''); }} /> : null}
     </> : null}
     {step === 'code' ? <>
       <Text style={styles.intro}>{email}</Text>
@@ -318,19 +338,16 @@ export default function KouponlyOnboardingScreen() {
       <Text style={styles.legal}>{t('onboarding_v2_code_delay')}</Text>
     </> : null}
     {step === 'document' ? <>
-      <Text style={styles.intro}>A student ID is preferred. You can also upload a bonafide certificate, fee receipt, or other official proof of current enrolment.</Text>
-      <Text accessibilityLiveRegion="polite" style={styles.legal}>{uploading ? 'Uploading and checking document…' : `${documents.length}/5 documents uploaded`}</Text>
-      <Text style={styles.legal}>JPG, PNG, HEIC or PDF. Up to 5 MB each.</Text>
-      <OnboardingTextButton label="Take a Photo" disabled={busy || documents.length >= 5} onPress={() => void pickDocument('camera')} />
-      <OnboardingTextButton label="Choose from Gallery" disabled={busy || documents.length >= 5} onPress={() => void pickDocument('gallery')} />
-      <OnboardingTextButton label="Upload from Files" disabled={busy || documents.length >= 5} onPress={() => void pickDocument('files')} />
+      {uploading ? <Text accessibilityLiveRegion="polite" style={styles.legal}>Uploading and checking document…</Text> : null}
+      <OnboardingPrimaryButton label="Upload document" disabled={busy || documents.length >= 1} onPress={() => setShowUploadDrawer(true)} />
       {documents.map(document => <View key={document.id} style={[styles.privacy, {backgroundColor: C.card}]}>
         {!/\.pdf$/i.test(document.name) ? <ExpoImage source={{uri: document.file.uri}} style={styles.previewImage} contentFit="contain" /> : null}
         <Text style={styles.legal}>{document.name}</Text>
-        <OnboardingTextButton label="Preview" disabled={busy} onPress={() => void File.preview(document.file).catch(() => setMessage('This device could not preview the file.'))} />
-        <OnboardingTextButton label="Remove" disabled={busy} onPress={() => void removeDocument(document.id)} />
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+          <OnboardingTextButton label="Preview" disabled={busy} onPress={() => void File.preview(document.file).catch(() => setMessage('This device could not preview the file.'))} />
+          <OnboardingTextButton label="Remove" disabled={busy} onPress={() => void removeDocument(document.id)} />
+        </View>
       </View>)}
-      <View style={[styles.privacy, { backgroundColor: C.soft }]}><Text style={[styles.privacyText, { color: C.muted }]}>{t('onboarding_upload_privacy_explanation')}</Text><View style={styles.privacyLinks}><ScalePressable accessibilityRole="link" onPress={() => router.push('/privacy' as any)}><Text style={[styles.privacyLink, { color: C.lime }]}>{t('privacy_policy')}</Text></ScalePressable><ScalePressable accessibilityRole="link" onPress={() => router.push('/terms' as any)}><Text style={[styles.privacyLink, { color: C.lime }]}>{t('terms_and_conditions')}</Text></ScalePressable></View></View>
 
     </> : null}
     {step === 'status' ? <>
@@ -348,7 +365,37 @@ export default function KouponlyOnboardingScreen() {
       <OnboardingTextButton label="Email couponly.info@coupon.in" onPress={() => void Linking.openURL('mailto:couponly.info@coupon.in')} />
       <OnboardingTextButton label="Log In" onPress={() => {setFlow('login'); setStep('email'); setMessage(''); setCode('');}} />
     </> : message ? <InlineNotice tone="error">{message}</InlineNotice> : null}
-    {flow === 'signup' && step !== 'status' ? <OnboardingTextButton label="Continue Browsing" onPress={() => router.replace('/kouponly' as any)} disabled={busy} /> : null}
+    <AndroidBottomSheetModal visible={showUploadDrawer} onClose={() => setShowUploadDrawer(false)} onDismiss={onUploadDrawerDismiss} backgroundColor={C.card} testID="upload-document-drawer">
+      <View style={{ paddingHorizontal: 24, paddingBottom: 20, gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text accessibilityRole="header" style={{ color: C.ink, fontSize: 22, fontWeight: '700' }}>Upload document</Text>
+            <Text style={{ color: C.muted, fontSize: 14 }}>Choose where to find your document.</Text>
+          </View>
+          <ScalePressable accessibilityLabel="Close upload options" onPress={() => setShowUploadDrawer(false)} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="close" size={20} color={C.ink} />
+          </ScalePressable>
+        </View>
+        <View style={{ gap: 10 }}>
+          {UPLOAD_SOURCES.map(({ source, icon, title, detail }) => <ScalePressable
+            key={source}
+            testID={`upload-source-${source}`}
+            accessibilityLabel={`${title}. ${detail}`}
+            onPress={() => pickDocumentFromDrawer(source)}
+            style={({ pressed }) => ({ minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? C.soft : C.card, borderWidth: 1, borderColor: C.line })}
+          >
+            <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft }}>
+              <Ionicons name={icon} size={22} color={C.ink} />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: C.ink, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>{detail}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </ScalePressable>)}
+        </View>
+      </View>
+    </AndroidBottomSheetModal>
     {Platform.OS === 'ios' ? <Modal visible={showDatePicker} transparent animationType="fade" onRequestClose={() => setShowDatePicker(false)}>
       <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24, backgroundColor: 'rgba(0,0,0,0.42)' }}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowDatePicker(false)} accessibilityRole="button" accessibilityLabel="Cancel" />
@@ -383,7 +430,6 @@ const makeStyles = (C: ThemeColors) => StyleSheet.create({
   legal: { fontSize: 13, lineHeight: 19, color: C.muted, textAlign: 'center' },
   previewImage: { width: '100%', height: 160, borderRadius: 12 },
   privacy: { borderRadius: 16, padding: 16, gap: 12 },
-  privacyText: { fontSize: 13, lineHeight: 19, fontFamily: 'Outfit-Regular' },
   privacyLinks: { flexDirection: 'row', gap: 20, flexWrap: 'wrap' },
   privacyLink: { fontSize: 13, lineHeight: 19, fontFamily: 'Outfit-Regular', textDecorationLine: 'underline' },
   otpWrap: { width: '100%' },

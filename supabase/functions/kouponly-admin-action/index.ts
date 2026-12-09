@@ -259,6 +259,16 @@ Deno.serve(async (request) => {
         await insertAudit(service,user.id,action,"university",id);
         return response({success:true});
       }
+      case "deleteRegistrationInstitution": {
+        requireAdmin();
+        const id=String(data.id||"").trim();
+        if(!id)fail("Institution ID is required");
+        const {data:deleted,error}=await service.from("couponly_universities").delete().eq("id",id).select("id").maybeSingle();
+        if(error)throw error;
+        if(!deleted)fail("Institution not found",404);
+        await insertAudit(service,user.id,action,"university",id);
+        return response({success:true});
+      }
       case "listVerificationRequests": {
         requireAdmin();
         const {data:queue,error}=await service.rpc("kouponly_verification_directory",{

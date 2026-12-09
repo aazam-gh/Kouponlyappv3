@@ -121,10 +121,17 @@ export default function ProfileScreen() {
               <View style={[styles.guestProfileActions, isRTL && styles.guestProfileActionsRTL]}>
                 <ScalePressable
                   style={[styles.guestPrimaryAction, { backgroundColor: theme.actionSolid }]}
+                  onPress={() => { void endGuestSession().finally(() => router.push({ pathname: '/kouponly/onboarding', params: { flow: 'signup' } } as any)); }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.guestPrimaryActionText, { color: theme.onActionSolid }]}>{t('onboarding_sign_up')}</Text>
+                </ScalePressable>
+                <ScalePressable
+                  style={[styles.guestPrimaryAction, { backgroundColor: 'transparent', borderColor: theme.border, borderWidth: 1 }]}
                   onPress={() => { void endGuestSession().finally(() => router.push({ pathname: '/kouponly/onboarding', params: { flow: 'login' } } as any)); }}
                   activeOpacity={0.85}
                 >
-                  <Text style={[styles.guestPrimaryActionText, { color: theme.onActionSolid }]}>{t('onboarding_login_action')}</Text>
+                  <Text style={[styles.guestPrimaryActionText, { color: theme.text }]}>{t('onboarding_login_action')}</Text>
                 </ScalePressable>
               </View>
             </View>
@@ -197,8 +204,8 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {studentVerification ? <Text style={[styles.guestProfileBody, {color: theme.mutedText}]}>
-          {({pending:'Student verification pending',verified:'Verified student',revoked:'Student verification revoked'})[studentVerification]}
+        {studentVerification === 'revoked' ? <Text style={[styles.guestProfileBody, {color: theme.mutedText}]}>
+          Student verification revoked
         </Text> : null}
         {studentVerification === 'revoked' && reverificationRequested ? <MenuItem
           icon="card-outline" label="Submit updated student documents"

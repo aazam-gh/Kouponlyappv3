@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
     Easing,
     cancelAnimation,
@@ -18,6 +18,7 @@ type AndroidBottomSheetModalProps = {
     children: React.ReactNode;
     backgroundColor?: string;
     testID?: string;
+    onDismiss?: () => void;
 };
 
 const OPEN_DURATION = 280;
@@ -29,6 +30,7 @@ export default function AndroidBottomSheetModal({
     children,
     backgroundColor,
     testID,
+    onDismiss,
 }: AndroidBottomSheetModalProps) {
     const insets = useSafeAreaInsets();
     const { theme } = useAppTheme();
@@ -67,16 +69,13 @@ export default function AndroidBottomSheetModal({
     }));
     const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
 
-    if (!mounted) {
-        return null;
-    }
-
     return (
         <Modal
-            visible
+            visible={mounted}
             transparent
             animationType="none"
             onRequestClose={onClose}
+            onDismiss={Platform.OS === 'ios' ? onDismiss : undefined}
             statusBarTranslucent
         >
             <View style={styles.root} accessibilityViewIsModal>

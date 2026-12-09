@@ -30,6 +30,40 @@ Deno.test("student documents are admitted according to actual file bytes and siz
   }
 });
 
+Deno.test("registration stores a valid document without a scanner", async () => {
+  const {studentRegistration} = await import("../functions/_shared/student-registration.ts");
+  const draftId = "129cb371-f6c2-47c5-972b-bdd666ac4ece";
+  const secret = "0".repeat(64);
+  const pdf = "%PDF-1.6\n%%EOF\n";
+  const table = {
+    select: () => table, eq: () => table, gt: () => table,
+    maybeSingle: () => Promise.resolve({data:{details:{email:"student@example.com"},documents:[]}}),
+  };
+  let storedPath = "";
+  const service = {
+    from: () => table,
+    storage: {from: (bucket: string) => ({
+      upload: (path: string, bytes: Uint8Array, options: {contentType: string}) => {
+        if (bucket !== "kouponly-student-documents" || new TextDecoder().decode(bytes) !== pdf ||
+          options.contentType !== "application/pdf") throw Error("Incorrect upload");
+        storedPath = path;
+        return Promise.resolve({});
+      },
+    })},
+    rpc: (name: string, args: {p_draft: string; p_document: {path: string}}) => {
+      if (name !== "kouponly_add_registration_document" || args.p_draft !== draftId ||
+        !storedPath || args.p_document.path !== storedPath) throw Error("Document was not linked to the draft");
+      return Promise.resolve({data:true});
+    },
+  };
+  const result = await studentRegistration({
+    service,client:{},serviceKey:"test",randomToken:() => secret,sha256:(value) => Promise.resolve(value),
+    rate:() => Promise.resolve(),ip:"127.0.0.1",user:null,action:"uploadStudentRegistrationDocument",
+    data:{draftId,secret,base64:btoa(pdf)},
+  });
+  if (!("id" in result) || storedPath !== `registration/${draftId}/${result.id}.pdf`) throw Error("Incorrect upload result");
+});
+
 Deno.test("registration gateway blocks duplicates before uploads and never creates users before email OTP", async () => {
   const {studentRegistration} = await import("../functions/_shared/student-registration.ts");
   const calls: string[] = [];

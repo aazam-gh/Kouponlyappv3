@@ -62,20 +62,6 @@ export function studentDocument(encoded: unknown) {
   registrationError("Choose a readable JPG, PNG, HEIC or PDF.");
 }
 
-async function scanDocument(document: ReturnType<typeof studentDocument>) {
-  const endpoint = Deno.env.get("KOUPONLY_DOCUMENT_SCAN_URL");
-  const key = Deno.env.get("KOUPONLY_DOCUMENT_SCAN_TOKEN");
-  if (!endpoint?.startsWith("https://") || !key) registrationError("Document scanning is temporarily unavailable.", 503);
-  const response = await fetch(endpoint, {
-    method: "POST", headers: {Authorization: "Bearer " + key, "Content-Type": document.type},
-    body: document.bytes, signal: AbortSignal.timeout(55_000), redirect: "error",
-  }).catch(() => registrationError("Document scanning is temporarily unavailable.", 503));
-  if (!response.ok) registrationError("Document scanning is temporarily unavailable.", 503);
-  const result = await response.json().catch(() => null);
-  if (result?.clean === false) registrationError("The document did not pass the safety check.");
-  if (result?.clean !== true) registrationError("Document scanning is temporarily unavailable.", 503);
-}
-
 type RegistrationContext = {
   action: string; data: Record<string, unknown>; service: any; client: any;
   ip: string; sha256: (value: string) => Promise<string>; randomToken: () => string;
@@ -124,11 +110,10 @@ export async function studentRegistration(ctx: RegistrationContext) {
   const bucket = service.storage.from(STUDENT_DOCUMENT_BUCKET);
 
   if (action === "uploadStudentRegistrationDocument") {
-    if (draft.otp_hash || draft.documents.length >= 5) registrationError("Upload up to five documents before verifying your email.");
+    if (draft.otp_hash || draft.documents.length >= 1) registrationError("Only one document can be uploaded before verifying your email.");
     await rate("registration:upload:ip:" + ctx.ip, 70, 3600);
     await rate("registration:upload:draft:" + id, 15, 3600);
     const document = studentDocument(data.base64);
-    await scanDocument(document);
     const documentId = crypto.randomUUID();
     const path = "registration/" + id + "/" + documentId + "." + document.extension;
     const {error:uploadError} = await bucket.upload(path, document.bytes, {contentType: document.type, upsert: false});
@@ -138,7 +123,7 @@ export async function studentRegistration(ctx: RegistrationContext) {
     if (addError || !added) {
       await bucket.remove([path]);
       if (addError) throw addError;
-      registrationError("Upload up to five documents before verifying your email.");
+      registrationError("Only one document can be uploaded before verifying your email.");
     }
     return {id: documentId};
   }

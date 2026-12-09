@@ -1,6 +1,8 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppThemeProvider } from '../context/AppThemeContext';
 import { router, useLocalSearchParams } from 'expo-router';
 import Signup from '../app/kouponly/onboarding';
 const mockSend=jest.fn(async(...args:any[])=>{void args;});
@@ -19,6 +21,7 @@ const mockClaim = jest.fn();
 const mockRefresh = jest.fn(async () => {});
 const mockPick = jest.fn();
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: () => mockPick() }));
+jest.mock('@expo/ui',()=>{const React=require('react');const {View,Text,Pressable}=require('react-native');return {Host:({children}:any)=>React.createElement(View,{},children),List:({children,...props}:any)=>React.createElement(View,props,children),ListItem:({children,onPress,testID}:any)=>React.createElement(Pressable,{accessibilityRole:'button',onPress,testID},React.createElement(Text,{},children))};});
 jest.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 jest.mock('@react-native-community/datetimepicker',()=>{const React=require('react');const {Pressable,Text}=require('react-native');return {__esModule:true,default:({onChange}:any)=>React.createElement(Pressable,{accessibilityRole:'button',accessibilityLabel:'Mock date picker',onPress:()=>onChange({},new Date(2001,1,3))},React.createElement(Text,{},'Mock date picker'))};});
 jest.mock('../lib/auth',()=>({useAuth:()=>({user:mockUser,signIn:mockSignIn,refreshStudentAccess:mockRefresh})}));
@@ -47,7 +50,7 @@ beforeEach(() => {
 afterEach(cleanup);
 const wrapper = ({children}: {children:React.ReactNode}) => {
   const [client] = React.useState(() => new QueryClient({defaultOptions:{queries:{retry:false,gcTime:Infinity}}}));
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return <SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:393,height:852},insets:{top:59,bottom:34,left:0,right:0}}}><AppThemeProvider><QueryClientProvider client={client}>{children}</QueryClientProvider></AppThemeProvider></SafeAreaProvider>;
 };
 const show = () => render(<Signup/>,{wrapper});
 async function enterDetails(view: Awaited<ReturnType<typeof show>>) {
@@ -56,9 +59,9 @@ async function enterDetails(view: Awaited<ReturnType<typeof show>>) {
   await fireEvent.press(view.getByLabelText('Choose date of birth'));
   await fireEvent.press(await view.findByLabelText('Mock date picker'));
   await fireEvent.press(view.getByText('Done'));
-  await fireEvent.press(view.getByText('Select your college or university'));
+  await fireEvent.press(view.getByLabelText('Search institutions'));
   await fireEvent.press(await view.findByText(institution.name));
-  await fireEvent.changeText(view.getByLabelText('Phone number with country code'),'+919876543210');
+  await fireEvent.changeText(view.getByLabelText('Phone number'),'9876543210');
   await fireEvent.changeText(view.getByLabelText('Invite code (optional)'),'ab234');
 }
 
@@ -110,9 +113,10 @@ it('checks a personal email and uploads proof before sending the OTP', async () 
   const submit = await view.findByText('Send email code');
   await fireEvent.press(submit);
   expect(mockSendRegistration).not.toHaveBeenCalled();
-  await fireEvent.press(view.getByText('Choose from Gallery'));
-  expect(mockUpload).toHaveBeenCalledWith(draft,'abc');
-  expect(await view.findByText('1/5 documents uploaded')).toBeTruthy();
+  await fireEvent.press(view.getByText('Upload document'));
+  await fireEvent.press(view.getByTestId('upload-source-gallery'));
+  await waitFor(()=>expect(mockUpload).toHaveBeenCalledWith(draft,'abc'));
+  expect(view.queryByText('1/5 documents uploaded')).toBeNull();
   await fireEvent.press(submit);
   expect(mockSendRegistration).toHaveBeenCalledWith(draft);
   mockReview.mockResolvedValue({status:'pending',requestId:'request-1'});
@@ -142,7 +146,7 @@ it('returns rejected applicants to guest browsing', async () => {
   expect(mockBegin).not.toHaveBeenCalled();
 });
 
-it('shows safe duplicate guidance and lets the applicant keep browsing', async () => {
+it('shows safe duplicate guidance without submitting documents', async () => {
   mockBegin.mockRejectedValueOnce(Object.assign(new Error('duplicate'),{code:'DUPLICATE_REGISTRATION'}));
   const view = await show();
   await enterDetails(view);
@@ -150,6 +154,5 @@ it('shows safe duplicate guidance and lets the applicant keep browsing', async (
   expect(await view.findByText(/An account already exists with these details/)).toBeTruthy();
   expect(view.getByText('Email couponly.info@coupon.in')).toBeTruthy();
   expect(mockUpload).not.toHaveBeenCalled();
-  await fireEvent.press(view.getByText('Continue Browsing'));
-  expect(router.replace).toHaveBeenCalledWith('/kouponly');
+  expect(view.queryByText('Continue Browsing')).toBeNull();
 });

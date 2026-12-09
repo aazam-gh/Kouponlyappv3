@@ -114,14 +114,15 @@ describe("reachable route coverage", () => {
     alert.mockRestore();
   });
 
-  it("matches the guest profile menu and opens sign in", async () => {
+  it("offers sign up and sign in from the guest profile", async () => {
     const view = await wrap(<MeScreen />);
     expect(view.getByText("You're browsing as a guest")).toBeTruthy();
     expect(view.getByText("Terms and Conditions")).toBeTruthy();
     expect(view.getByText("Privacy Policy")).toBeTruthy();
+    await fireEvent.press(view.getByText("Create Account"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/kouponly/onboarding', params: { flow: 'signup' } });
     await fireEvent.press(view.getByText("LOG IN"));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/kouponly/onboarding', params: { flow: 'login' } });
-    expect(view.queryByText("Create Account")).toBeNull();
   });
 
   it('shows the partner map without prompting and requests access on recenter', async () => {

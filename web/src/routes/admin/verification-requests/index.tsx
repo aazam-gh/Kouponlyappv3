@@ -158,11 +158,17 @@ function Application({id,close}: {id:string; close:() => void}) {
 
 function Institutions() {
   const query = useQuery(institutionQuery)
+  const queryClient = useQueryClient()
   const empty = {name:'',details:'',active:true}
   const [editing,setEditing] = useState<(typeof empty & {id?:string}) | null>(null)
   const save = useMutation({
     mutationFn:(values: NonNullable<typeof editing>) => invokeAdminAction('saveRegistrationInstitution',values),
     onSuccess:() => {setEditing(null);void query.refetch()},
+  })
+  const remove = useMutation({
+    mutationFn:(id:string) => invokeAdminAction('deleteRegistrationInstitution',{id}),
+    onSuccess:() => {toast.success('Institution deleted');void queryClient.invalidateQueries({queryKey:institutionQuery.queryKey})},
+    onError:error => toast.error(error instanceof Error ? error.message : 'Could not delete institution'),
   })
   return <>
     <Button onClick={() => {save.reset();setEditing(empty)}}>Add institution</Button>
@@ -172,7 +178,8 @@ function Institutions() {
       {query.data?.institutions.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div><p className="font-medium">{item.name}</p>{item.details && <p className="text-sm">{item.details}</p>}
           <p className="text-sm text-muted-foreground">{item.active ? 'Enabled' : 'Disabled'} · {item.total} registered · {item.verified} verified · {item.unverified} unverified</p></div>
-        <Button variant="outline" onClick={() => {save.reset();setEditing({...item,details:item.details || ''})}}>Edit</Button>
+        <div className="flex gap-2"><Button variant="outline" onClick={() => {save.reset();setEditing({...item,details:item.details || ''})}}>Edit</Button>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => {if(window.confirm(`Delete ${item.name}? Students linked to this institution will become unassigned.`)) remove.mutate(item.id)}}>Delete</Button></div>
       </li>)}
     </ul>
     <Dialog open={!!editing} onOpenChange={open => {if (!open) setEditing(null)}}>

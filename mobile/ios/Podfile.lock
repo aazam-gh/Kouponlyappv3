@@ -209,6 +209,10 @@ PODS:
     - ExpoModulesCore
   - ExpoSymbols (58.0.5):
     - ExpoModulesCore
+  - ExpoUI (58.1.1):
+    - ExpoModulesCore
+    - ExpoModulesWorklets
+    - React-RCTFabric
   - EXStructuredHeaders (58.0.1)
   - EXUpdates (58.0.23):
     - EASClient
@@ -2484,10 +2488,11 @@ DEPENDENCIES:
   - "ExpoModulesWorklets (from `../node_modules/.pnpm/expo-modules-core@58.2.1_react-native-worklets@0.13.0_@babel+core@7.29.7_supports-color_418d29c4ab1828dc085789f3444cac7a/node_modules/expo-modules-core/ExpoModulesWorklets.podspec`)"
   - "ExpoModulesWorkletsAdapter (from `../node_modules/.pnpm/expo-modules-core@58.2.1_react-native-worklets@0.13.0_@babel+core@7.29.7_supports-color_418d29c4ab1828dc085789f3444cac7a/node_modules/expo-modules-core`)"
   - "ExpoNotifications (from `../node_modules/.pnpm/expo-notifications@58.1.11_expo@58.1.1_react-native@0.88.1_@babel+core@7.29.7_supports-_e98ee9e91393e88b02bb432ffddbb13a/node_modules/expo-notifications/ios`)"
-  - "ExpoRouter (from `../node_modules/.pnpm/expo-router@58.0.34_867fb27dc825d27910c70f719f720575/node_modules/expo-router/ios`)"
+  - "ExpoRouter (from `../node_modules/.pnpm/expo-router@58.0.34_c487103260ed4186b24fc0ae179d87d3/node_modules/expo-router/ios`)"
   - "ExpoSplashScreen (from `../node_modules/.pnpm/expo-splash-screen@58.0.15_expo@58.1.1_supports-color@8.1.1_typescript@6.0.3/node_modules/expo-splash-screen/ios`)"
   - "ExpoStatusBar (from `../node_modules/.pnpm/expo-status-bar@58.0.5_expo@58.1.1_react-native@0.88.1_@babel+core@7.29.7_supports-colo_57682868966d28d4432f9519ea5f0baf/node_modules/expo-status-bar/ios`)"
   - "ExpoSymbols (from `../node_modules/.pnpm/expo-symbols@58.0.5_expo-font@58.0.12_expo@58.1.1_react-native@0.88.1_@babel+core@7.29._15268fe8fd998e8791cbd91217a32e77/node_modules/expo-symbols/ios`)"
+  - "ExpoUI (from `../node_modules/.pnpm/@expo+ui@58.1.1_@babel+core@7.29.7_supports-color@8.1.1__expo@58.1.1_react-dom@19.3.0_r_caa837d2d1ee28dfb1ff766ee276423c/node_modules/@expo/ui/ios`)"
   - "EXStructuredHeaders (from `../node_modules/.pnpm/expo-structured-headers@58.0.1/node_modules/expo-structured-headers/ios`)"
   - "EXUpdates (from `../node_modules/.pnpm/expo-updates@58.0.23_expo-dev-client@58.0.22_expo@58.1.1_react-native@0.88.1_@babel+cor_76e35a4d88c6ed7b71f5a07487749e9f/node_modules/expo-updates/ios`)"
   - "EXUpdatesInterface (from `../node_modules/.pnpm/expo-updates-interface@58.0.1_expo@58.1.1/node_modules/expo-updates-interface/ios`)"
@@ -2660,13 +2665,15 @@ EXTERNAL SOURCES:
   ExpoNotifications:
     :path: "../node_modules/.pnpm/expo-notifications@58.1.11_expo@58.1.1_react-native@0.88.1_@babel+core@7.29.7_supports-_e98ee9e91393e88b02bb432ffddbb13a/node_modules/expo-notifications/ios"
   ExpoRouter:
-    :path: "../node_modules/.pnpm/expo-router@58.0.34_867fb27dc825d27910c70f719f720575/node_modules/expo-router/ios"
+    :path: "../node_modules/.pnpm/expo-router@58.0.34_c487103260ed4186b24fc0ae179d87d3/node_modules/expo-router/ios"
   ExpoSplashScreen:
     :path: "../node_modules/.pnpm/expo-splash-screen@58.0.15_expo@58.1.1_supports-color@8.1.1_typescript@6.0.3/node_modules/expo-splash-screen/ios"
   ExpoStatusBar:
     :path: "../node_modules/.pnpm/expo-status-bar@58.0.5_expo@58.1.1_react-native@0.88.1_@babel+core@7.29.7_supports-colo_57682868966d28d4432f9519ea5f0baf/node_modules/expo-status-bar/ios"
   ExpoSymbols:
     :path: "../node_modules/.pnpm/expo-symbols@58.0.5_expo-font@58.0.12_expo@58.1.1_react-native@0.88.1_@babel+core@7.29._15268fe8fd998e8791cbd91217a32e77/node_modules/expo-symbols/ios"
+  ExpoUI:
+    :path: "../node_modules/.pnpm/@expo+ui@58.1.1_@babel+core@7.29.7_supports-color@8.1.1__expo@58.1.1_react-dom@19.3.0_r_caa837d2d1ee28dfb1ff766ee276423c/node_modules/@expo/ui/ios"
   EXStructuredHeaders:
     :path: "../node_modules/.pnpm/expo-structured-headers@58.0.1/node_modules/expo-structured-headers/ios"
   EXUpdates:
@@ -2900,6 +2907,7 @@ SPEC CHECKSUMS:
   ExpoSplashScreen: 8faa4bb34aa5deee97b024ac1060167cf2b25305
   ExpoStatusBar: 38eff05a54229c9a388cb56cef29117b8dc77eb1
   ExpoSymbols: 43a42871f937948a752814aaf3b0f9f0957a71c6
+  ExpoUI: ad7d7c9e47f1ba9fef100dfd26f018c2ff859fc8
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
   EXUpdates: c83741ef6dba6f95c220e2e0a16ab11fbcdc8d7d
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
