@@ -113,13 +113,16 @@ function Application({id,close}: {id:string; close:() => void}) {
     queryFn:() => invokeAdminAction<VerificationDetail>('getVerificationRequest',{id}),
     refetchInterval:240_000,
   })
+  const availableRejectionReasons = query.data?.redacted_proof
+    ? rejectionReasons.filter(([value]) => !['invalid_id', 'expired', 'wrong_institution'].includes(value))
+    : rejectionReasons
   const review = useMutation({
-    mutationFn:(approve:boolean) => invokeAdminAction<{emailSent:boolean}>(
+    mutationFn:(approve:boolean) => invokeAdminAction<{emailSent:boolean;proofDeleted:boolean}>(
       approve ? 'approveVerificationRequest' : 'rejectVerificationRequest',
       {verificationRequestId:id,reasons:approve ? [] : reasons,comments:approve ? '' : comments},
     ),
-    onSuccess:({emailSent},approve) => {
-      toast.success(approve ? 'Student verified' : 'Application rejected', {description:emailSent ? 'Decision email sent.' : 'Decision email queued for retry.'})
+    onSuccess:({emailSent,proofDeleted},approve) => {
+      toast.success(approve ? 'Student verified' : 'Application rejected', {description:[emailSent ? 'Decision email sent.' : 'Decision email queued for retry.', proofDeleted === false ? 'Proof deletion queued for retry.' : ''].filter(Boolean).join(' ')})
       setRejecting(false)
       for (const key of ['verification-request','verification-queue','registration-institutions','student-verification-profile','admin-students'])
         void queryClient.invalidateQueries({queryKey:[key]})
@@ -132,14 +135,15 @@ function Application({id,close}: {id:string; close:() => void}) {
       {query.isPending && <p role="status">Loading application…</p>}
       {query.data && <StudentVerificationDetails request={query.data} />}
       {query.data?.status === 'pending' && <>
+        {query.data.redacted_proof && <p className="text-sm">Confirm the visible name matches the request and the proof shows current enrollment. The uploaded file is deleted after the decision.</p>}
         {rejecting ? <form className="space-y-3 rounded-md border p-4" onSubmit={e => {e.preventDefault();review.mutate(false)}}>
           <h3 className="font-semibold">Reject this student application?</h3>
           <p className="text-sm">{query.data.is_reverification
             ? 'The student keeps their account and redemption history. Redemption remains restricted and they will receive an email explaining the decision.'
-            : 'The account will be deactivated and its sessions revoked. The student will receive an email with the reasons and can continue browsing as a guest. They can register again with valid documents if their details pass duplicate checks.'}</p>
+            : 'The account will be deactivated and its sessions revoked. The student will receive an email with the reasons and can continue browsing as a guest. They can try another verification method or submit updated proof.'}</p>
           <fieldset className="space-y-2">
             <legend className="mb-2 font-medium">Rejection reasons</legend>
-            {rejectionReasons.map(([value,label]) => <label key={value} className="flex items-center gap-2 text-sm">
+            {availableRejectionReasons.map(([value,label]) => <label key={value} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={reasons.includes(value)} onChange={e => setReasons(current => e.target.checked ? [...current,value] : current.filter(reason => reason !== value))} />{label}
             </label>)}
           </fieldset>
@@ -178,7 +182,8 @@ function Institutions() {
       {query.data?.institutions.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div><p className="font-medium">{item.name}</p>{item.details && <p className="text-sm">{item.details}</p>}
           <p className="text-sm text-muted-foreground">{item.active ? 'Enabled' : 'Disabled'} · {item.total} registered · {item.verified} verified · {item.unverified} unverified</p></div>
-        <div className="flex gap-2"><Button variant="outline" onClick={() => {save.reset();setEditing({...item,details:item.details || ''})}}>Edit</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => {save.reset();setEditing({...item,details:item.details || ''})}}>Edit</Button>
           <Button variant="destructive" disabled={remove.isPending} onClick={() => {if(window.confirm(`Delete ${item.name}? Students linked to this institution will become unassigned.`)) remove.mutate(item.id)}}>Delete</Button></div>
       </li>)}
     </ul>

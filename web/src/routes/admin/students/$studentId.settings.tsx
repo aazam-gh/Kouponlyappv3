@@ -15,6 +15,8 @@ import { TransactionActivity } from '@/components/admin/TransactionActivity'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 export const Route = createFileRoute('/admin/students/$studentId/settings')({
   validateSearch: (search) => studentsSearchSchema.parse(search),
@@ -26,7 +28,18 @@ const date = (value: string) => new Date(value).toLocaleString('en-IN', { timeZo
 function StudentProfile() {
   const { studentId } = Route.useParams()
   const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const queryClient = useQueryClient()
   const query = useQuery(adminStudentsQuery('', 1, 10, studentId))
+  const deleteStudent = useMutation({
+    mutationFn: () => invokeAdminAction<{success:boolean}>('deleteStudentUser', {uid:studentId}),
+    onSuccess: async () => {
+      toast.success('Student account deleted')
+      await queryClient.invalidateQueries({queryKey:['admin-students']})
+      await navigate({to:'/admin/students',search})
+    },
+    onError: (error:Error) => toast.error(`Could not delete student: ${error.message}`),
+  })
   const refreshCoupons = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.rpc('kouponly_admin_refresh_coupons', { p_user_id: studentId })
@@ -40,9 +53,16 @@ function StudentProfile() {
     if (!student || !window.confirm(`Restore offer access for ${student.name}? All active offers will be available again for the current membership period. Previous transactions will remain in history.`)) return
     refreshCoupons.mutate()
   }
+  const confirmStudentDeletion = () => {
+    if (!student || !window.confirm(`Permanently delete ${student.name} (${student.email})? This deletes their Kouponly account and transaction records. This cannot be undone.`)) return
+    deleteStudent.mutate()
+  }
   return <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-8">
     <div className="flex items-center justify-between gap-4"><Link to="/admin/students" search={search} className="flex items-center gap-2 text-sm"><ArrowLeft size={18} />Students & profiles</Link>
-      <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh profile</Button></div>
+      <div className="flex flex-wrap gap-2">
+        {student && <Button variant="destructive" disabled={deleteStudent.isPending} onClick={confirmStudentDeletion}>{deleteStudent.isPending ? 'Deleting student…' : 'Delete student'}</Button>}
+        <Button variant="outline" disabled={query.isFetching || deleteStudent.isPending} onClick={() => void query.refetch()}>Refresh profile</Button>
+      </div></div>
     {query.isError ? <p role="alert" className="text-destructive">Could not load profile: {query.error.message}</p> : query.isPending ? <p>Loading profile…</p> : !student ? <p>Student not found.</p> : <>
       <div><h1 className="text-2xl font-semibold">{student.name}</h1><p className="text-muted-foreground">{student.email}</p></div>
       <div className="grid gap-4 md:grid-cols-3">

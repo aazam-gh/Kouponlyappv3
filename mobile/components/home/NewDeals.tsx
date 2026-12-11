@@ -1,13 +1,12 @@
 import ScalePressable from '@/components/ScalePressable';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useNearby, useNearbyDistances } from '@/lib/nearby';
+import { useNearby, useNearestOffers } from '@/lib/nearby';
 import { useAppLocale } from '@/context/LocaleContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { offerDiscountLabel } from '@/lib/offer-presentation';
-import { featuredBranchOffer } from '@/lib/vendor-branches';
 import RestaurantCard from '../category/RestaurantCard';
 import { StateSurface } from '../StateSurface';
 import HomeSectionHeading from './HomeSectionHeading';
@@ -18,19 +17,11 @@ export default function NewDeals() {
     const { t } = useTranslation();
     const { isRTL } = useAppLocale();
     const { theme } = useAppTheme();
-    const { position, status, error, canAskAgain, load } = useNearby();
-    const { distanceByVendor } = useNearbyDistances();
+    const { status, error, canAskAgain, load } = useNearby();
+    const nearestVendors = useNearestOffers().slice(0, 10);
     const { width } = useWindowDimensions();
 
     useEffect(() => { void load(); }, [load]);
-
-    const nearestVendors = useMemo(() => {
-        if (!position) return [];
-        return [...distanceByVendor.values()]
-            .map(({ location, distanceKm, label }) => ({ ...location, distanceKm, distance: label }))
-            .sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name))
-            .slice(0, 10);
-    }, [distanceByVendor, position]);
 
     const action = () => canAskAgain
         ? void load({ askForPermission: true, force: true })
@@ -63,8 +54,8 @@ export default function NewDeals() {
     return <View style={styles.container}>
         {heading}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-            {nearestVendors.map(vendor => {
-                const { offer } = featuredBranchOffer(vendor, vendor.locationId);
+            {nearestVendors.map(({ location: vendor, label: distance }) => {
+                const offer = vendor.featuredOffer;
                 return (
                     <RestaurantCard
                         key={vendor.vendorId}
@@ -72,18 +63,18 @@ export default function NewDeals() {
                         name={vendor.name}
                         imageUri={vendor.image}
                         logoUri={vendor.logo}
-                        distance={vendor.distance}
+                        distance={distance}
                         imageHeight={89.2}
                         logoBottom={-35.6}
                         distanceOnImage
                         overlapLogo
                         offerCard
-                        discountLabel={offer ? offer.badgeLabel?.trim() || offerDiscountLabel(offer) : undefined}
+                        discountLabel={offer.badgeLabel?.trim() || offerDiscountLabel(offer)}
                         borderColor={'rgba(100, 116, 106, 0.28)'}
                         titleCaseName
                         contentStyle={{ minHeight: 48, justifyContent: 'center', paddingTop: 10, paddingBottom: 10 }}
                         style={{ width: cardWidth, borderWidth: 1, borderColor: 'rgba(100, 116, 106, 0.28)', borderRadius: 20, overflow: 'hidden' }}
-                        onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendor.vendorId, branch: vendor.locationId, offerId: offer?.id } })}
+                        onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendor.vendorId, branch: vendor.locationId, offerId: offer.id } })}
                     />
                 );
             })}

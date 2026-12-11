@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { fetchVendorMapLocations, type VendorMapLocation } from '@/lib/nearby-vendors';
 import { getCurrentPosition } from '@/lib/location';
 import { nearestLocationsByVendor } from '@/lib/vendor-distance';
+import { isOfferExhausted } from '@/lib/vendor-branches';
 
 type NearbyStatus = 'idle' | 'loading' | 'ready' | 'permission' | 'error';
 type LoadOptions = { askForPermission?: boolean; force?: boolean };
@@ -96,4 +97,19 @@ export function useNearbyDistances() {
   );
 
   return { distanceByVendor, position, status };
+}
+
+
+export function useNearestOffers(enabled = true) {
+  const { locations, position } = useNearby();
+
+  return useMemo(() => {
+    if (!enabled || !position) return [];
+    const branchesWithOffers = locations.flatMap(location => {
+      const featuredOffer = location.offers?.find(offer => !isOfferExhausted(offer));
+      return featuredOffer ? [{ ...location, featuredOffer }] : [];
+    });
+    return [...nearestLocationsByVendor(branchesWithOffers, position).values()]
+      .sort((a, b) => a.distanceKm - b.distanceKm || a.location.name.localeCompare(b.location.name));
+  }, [enabled, locations, position]);
 }

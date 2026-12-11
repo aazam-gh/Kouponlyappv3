@@ -1,3 +1,4 @@
+import { purgeReviewedEnrollmentProofs } from "../_shared/student-verification-review.ts";
 import { sendVerificationDecision } from "../_shared/verification-email.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { processNotificationReceipts } from "../_shared/push.ts";
@@ -22,6 +23,7 @@ async function removeDocuments(service: any, paths: string[]) {
 }
 
 async function cleanExpiredVerificationRequests(service: any) {
+  await purgeReviewedEnrollmentProofs(service);
   const now = new Date().toISOString();
   const { count: expiredCount, error } = await service.from("couponly_verification_requests")
     .update({ status: "expired", expired_at: now, updated_at: now }, {count:"exact"})
@@ -98,7 +100,10 @@ Deno.serve(async (request) => {
         .select("id").or("decision_email_pending.eq.true,decision_push_tokens.neq.{}").order("reviewed_at").limit(25);
       if (error) throw error;
       const results = await Promise.all((queued || []).map(({id}) => sendVerificationDecision(service,id).catch(() => false)));
-      const receipts = await processNotificationReceipts(service);
+      const [receipts] = await Promise.all([
+        processNotificationReceipts(service),
+        purgeReviewedEnrollmentProofs(service).catch(error => console.warn("Enrollment proof cleanup will retry", errorText(error))),
+      ]);
       return json({...receipts,verificationEmailsSent:results.filter(Boolean).length});
     }
     if (action !== "dailyMaintenance") return json({ error: "Unknown maintenance action" }, 400);

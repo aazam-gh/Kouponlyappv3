@@ -66,21 +66,15 @@ export async function getCouponlyVerificationStatus(requestId: string, statusTok
 export const cancelCouponlyVerificationRequest = (requestId: string, statusToken: string | null) =>
   invoke<{ success: true }>('cancelVerificationRequest', { requestId, statusToken });
 export type RegistrationDraft = { draftId: string; secret: string };
-export type Institution = { id: string; name: string };
-export async function registrationInstitutions() {
-  const { data, error } = await getSupabase().from('kouponly_universities').select('id,name').eq('active',true).order('name');
-  if (error) throw error;
-  return data as Institution[];
-}
 export const beginStudentRegistration = (details: Record<string, string>) =>
   invoke<RegistrationDraft>('beginStudentRegistration', details);
-export const uploadRegistrationDocument = (draft: RegistrationDraft, base64: string) =>
-  invoke<{id: string}>('uploadStudentRegistrationDocument', {...draft, base64});
+export const uploadRegistrationDocument = (draft: RegistrationDraft, base64: string, redacted: boolean) =>
+  invoke<{id: string}>('uploadStudentRegistrationDocument', {...draft, base64, redacted});
 export const removeRegistrationDocument = (draft: RegistrationDraft, documentId: string) =>
   invoke('removeStudentRegistrationDocument', {...draft, documentId});
 export const sendRegistrationCode = (draft: RegistrationDraft) => invoke('sendStudentRegistrationCode', draft);
 export async function finishStudentRegistration(draft: RegistrationDraft, code: string) {
-  const result = await invoke<{requestId: string; statusToken: string | null; accessToken: string; refreshToken: string}>(
+  const result = await invoke<{requestId: string; status: CouponlyVerificationStatus; statusToken: string | null; accessToken: string; refreshToken: string}>(
     'finishStudentRegistration', {...draft, code},
   );
   const {error} = await getSupabase().auth.setSession({access_token: result.accessToken, refresh_token: result.refreshToken});

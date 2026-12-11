@@ -221,7 +221,7 @@ export async function updateProfile(value: Partial<LocalProfile>): Promise<void>
     personal.last_name = value.last_name ?? last.join(' ');
   }
   if (value.date_of_birth !== undefined && value.date_of_birth) personal.date_of_birth = value.date_of_birth;
-  if (value.mobile !== undefined) personal.mobile = value.mobile;
+  if (value.mobile?.trim()) personal.mobile = value.mobile;
   if (value.avatar_path !== undefined && value.avatar_path) personal.avatar_path = value.avatar_path;
   if (Object.keys(personal).length) {
     const { error } = await client.rpc('update_own_profile_details', { p_values: personal });

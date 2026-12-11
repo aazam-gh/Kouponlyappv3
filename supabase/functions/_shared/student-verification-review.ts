@@ -13,11 +13,11 @@ export const REJECTION_REASONS: Record<string, string> = {
   other: "Other",
 };
 
-export const VERIFICATION_FIELDS = "id,email,student_id,applicant_id,rejected_account_id,submitted_at,status,documents,id_image_path,details,previous_request_ids,reviewed_at,reviewed_by,rejection_reason,rejection_reasons,reviewer_comments,is_reverification";
+export const VERIFICATION_FIELDS = "id,email,student_id,applicant_id,rejected_account_id,submitted_at,status,documents,id_image_path,details,previous_request_ids,reviewed_at,reviewed_by,rejection_reason,rejection_reasons,reviewer_comments,is_reverification,redacted_proof";
 
 export async function verificationDetail(service: any, row: any) {
   const bucket = service.storage.from(STUDENT_DOCUMENT_BUCKET);
-  const documents = [...(row.documents || [])];
+  const documents = row.redacted_proof && row.status !== "pending" ? [] : [...(row.documents || [])];
   if (row.id_image_path) documents.unshift({
     id: "original", name: "Original student ID", type: row.id_image_path.endsWith(".png") ? "image/png" : "image/jpeg",
     path: row.id_image_path.replace(/^(?:couponly|kouponly)-student-documents\//, ""),
@@ -52,4 +52,31 @@ export async function verificationDetail(service: any, row: any) {
       ["approved","profile_completed"].includes(row.status),
     previous: previous?.data || [], fresh: fresh?.data || [], alerts:[...relatedAlerts.values()],
   };
+}
+
+
+export async function purgeReviewedEnrollmentProof(service: any, id: string): Promise<boolean> {
+  const {data:row,error} = await service.from("couponly_verification_requests")
+    .select("documents").eq("id",id).eq("redacted_proof",true)
+    .in("status",["approved","rejected","profile_completed"]).maybeSingle();
+  if (error) throw error;
+  const paths = (row?.documents || []).map(({path}: {path:string}) => path);
+  if (!paths.length) return true;
+  const {error:removeError} = await service.storage.from(STUDENT_DOCUMENT_BUCKET).remove(paths);
+  if (removeError) {
+    console.warn("Enrollment proof deletion failed", id);
+    return false;
+  }
+  const {error:clearError} = await service.from("couponly_verification_requests")
+    .update({documents:[]}).eq("id",id);
+  if (clearError) throw clearError;
+  return true;
+}
+
+export async function purgeReviewedEnrollmentProofs(service: any) {
+  const {data:rows,error} = await service.from("couponly_verification_requests")
+    .select("id").eq("redacted_proof",true).in("status",["approved","rejected","profile_completed"])
+    .neq("documents","[]").order("reviewed_at").limit(50);
+  if (error) throw error;
+  for (const {id} of rows || []) await purgeReviewedEnrollmentProof(service,id);
 }

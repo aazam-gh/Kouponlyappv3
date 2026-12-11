@@ -8,6 +8,7 @@ import { useCatalogue } from '@/lib/catalogue';
 import { useNearbyDistances } from '@/lib/nearby';
 import type { HomePreviewCard } from '@/utils/homeQueries';
 import { deals, type Deal } from '@/lib/data';
+import { rankNewDeals } from '@/lib/vendor-sorting';
 import RestaurantCard from '../category/RestaurantCard';
 import HomeSectionHeading from './HomeSectionHeading';
 import ZigzagSection from './ZigzagSection';
@@ -26,7 +27,7 @@ export default function NewDealsSection({ scrollY, viewportHeight, bottomInset, 
   const { revision } = useCatalogue(previews === undefined);
   const { distanceByVendor } = useNearbyDistances();
   const router = useRouter();
-  const newestDeals = useMemo(() => [...deals].filter(deal => deal.newest > 0).sort((a, b) => a.newest - b.newest || a.name.localeCompare(b.name)), [revision]);
+  const newestDeals = useMemo(() => rankNewDeals(deals), [revision]);
 
   if (!(previews ?? newestDeals).length) return null;
 

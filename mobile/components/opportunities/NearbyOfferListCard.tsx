@@ -9,10 +9,12 @@ type Props = {
   name: string;
   imageUri?: string;
   logoUri?: string;
+  distance: string;
+  offerLabel?: string;
   onPress?: () => void;
 };
 
-export default function NearbyOfferListCard({ name, imageUri, logoUri, onPress }: Props) {
+export default function NearbyOfferListCard({ name, imageUri, logoUri, distance, offerLabel, onPress }: Props) {
   const { theme } = useAppTheme();
 
   return (
@@ -20,7 +22,7 @@ export default function NearbyOfferListCard({ name, imageUri, logoUri, onPress }
       style={[styles.card, { backgroundColor: theme.background, borderColor: theme.border }]}
       onPress={() => { triggerSubtleHaptic(); onPress?.(); }}
       accessibilityRole="button"
-      accessibilityLabel={name}
+      accessibilityLabel={[name, distance, offerLabel].filter(Boolean).join('. ')}
       accessibilityHint={onPress ? 'Opens vendor details' : undefined}
     >
       <View style={styles.imageContainer}>
@@ -36,6 +38,9 @@ export default function NearbyOfferListCard({ name, imageUri, logoUri, onPress }
           style={[styles.name, { color: theme.text, ...Typography.getTextVariantStyle('bodyStrong'), writingDirection: 'ltr' }]}
         >
           {name}
+        </Text>
+        <Text numberOfLines={1} style={[styles.details, { color: theme.mutedText }]}>
+          {[distance, offerLabel].filter(Boolean).join(' · ')}
         </Text>
       </View>
     </ScalePressable>
@@ -72,6 +77,7 @@ const styles = StyleSheet.create({
     paddingRight: 100,
     backgroundColor: '#FFFFFF',
   },
+  details: { fontSize: 13 },
   name: {
     minWidth: 0,
     fontSize: 18,

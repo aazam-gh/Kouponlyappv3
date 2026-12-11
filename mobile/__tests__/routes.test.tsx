@@ -70,6 +70,35 @@ afterEach(() => {
 });
 
 describe("reachable route coverage", () => {
+  it('opens the nearby directory on Nearest with the closest eligible branches first', async () => {
+    const deal = fixture().deals[0];
+    const offer = deal.offers![0];
+    const branches = Array.from({ length: 12 }, (_, index) => ({
+      ...deal, name: `Nearby partner ${index + 1}`, vendorId: `nearby-${index + 1}`,
+      locationId: `branch-${index + 1}`, latitude: 10, longitude: 76 + (index + 1) / 1000,
+      trend: 12 - index, offers: [offer],
+    }));
+    jest.mocked(fetchVendorMapLocations).mockResolvedValueOnce([
+      ...[...branches].reverse(),
+      { ...branches[0], locationId: 'branch-without-offers', longitude: 76, offers: [] },
+      { ...branches[1], vendorId: 'sold-out', name: 'Sold out', offers: [{ ...offer, redemptionCount: 1, redemptionLimit: 1 }] },
+    ]);
+    params.mockReturnValue({ section: 'nearby' });
+
+    const view = await wrap(<QueryClientProvider client={queryClient}><CatalogueProvider><VendorsScreen /></CatalogueProvider></QueryClientProvider>);
+    const nearestCard = await view.findByLabelText(/^Nearby partner 1\. 0\.11 km/);
+    expect(view.getByRole('button', { name: /Nearest/, selected: true })).toBeTruthy();
+    const initialCards = view.getAllByLabelText(/^Nearby partner /);
+    expect(initialCards.map(card => card.props.accessibilityLabel.split('.')[0]))
+      .toEqual(branches.slice(0, initialCards.length).map(branch => branch.name));
+    expect(view.queryByLabelText(/^Sold out/)).toBeNull();
+    await fireEvent.press(nearestCard);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/kouponly/vendor/[id]',
+      params: { id: 'nearby-1', branch: 'branch-1', offerId: offer.id },
+    });
+  });
+
   it('opens the vendor header during a shared detail request and reuses the completed deal on reopen', async () => {
     const deal = { ...fixture().deals[0], vendorId: 'cloud-vendor', name: 'Vendor from the network' };
     let complete!: (value: typeof deal) => void;
@@ -91,9 +120,9 @@ describe("reachable route coverage", () => {
     expect(fetchVendorDeal).toHaveBeenCalledTimes(1);
   });
 
-  it('opens See All with the entire cached brand list before covers are available', async () => {
-    const brands = Array.from({ length: 4 }, (_, index) => ({
-      id: `brand-${index}`, vendorId: `brand-vendor-${index}`, name: `Brand ${index}`, isActive: true, logoUrl: '',
+  it('opens Top Brands on Top with the full Home order before covers are available', async () => {
+    const brands = ['Brand Zulu', 'Brand Alpha', 'Brand Delta', 'Brand Bravo'].map((name, index) => ({
+      id: `brand-${index}`, vendorId: `brand-vendor-${index}`, name, isActive: true, logoUrl: '',
     }));
     queryClient.setQueryData(homeQueryOptions.previews().queryKey, { brands, newDeals: [], trending: [] });
     const coverKey = homeQueryOptions.brandCovers(brands.map(brand => brand.vendorId).sort()).queryKey;
@@ -101,10 +130,36 @@ describe("reachable route coverage", () => {
     const loadingCovers = queryClient.fetchQuery({ queryKey: coverKey, queryFn: () => new Promise<Record<string, string>>(resolve => { finishCovers = resolve; }) });
     params.mockReturnValue({ section: 'brands' });
     const view = await wrap(<QueryClientProvider client={queryClient}><CatalogueProvider><VendorsScreen /></CatalogueProvider></QueryClientProvider>);
-    for (const { name } of brands) expect(view.getByLabelText(name)).toBeTruthy();
+    expect(view.getByRole('button', { name: /Top/, selected: true })).toBeTruthy();
+    expect(view.getAllByLabelText(/^Brand /).map(card => card.props.accessibilityLabel)).toEqual(brands.map(brand => brand.name));
     expect(fetchCloudCatalogue).not.toHaveBeenCalled();
     await act(async () => { finishCovers({ 'brand-vendor-0': 'https://example.test/cover.webp' }); await loadingCovers; });
-    for (const { name } of brands) expect(view.getByLabelText(name)).toBeTruthy();
+    expect(view.getAllByLabelText(/^Brand /).map(card => card.props.accessibilityLabel)).toEqual(brands.map(brand => brand.name));
+  });
+
+  it('opens New Deals on Top with the Home cards first and all other eligible deals by New Deals priority', async () => {
+    const catalogue = fixture();
+    const deal = catalogue.deals[0];
+    const candidates = [
+      { ...deal, id: 102, vendorId: 'extra-later', name: 'Deal Alpha', newest: 6, trend: 1 },
+      { ...deal, id: 103, vendorId: 'extra-earlier', name: 'Deal Zulu', newest: 5, trend: 9 },
+      { ...deal, id: 104, vendorId: 'home-second', name: 'Deal Home Second', newest: 1, trend: 3 },
+      { ...deal, id: 105, vendorId: 'home-first', name: 'Deal Home First', newest: 2, trend: 4 },
+      { ...deal, id: 106, vendorId: 'without-offer', name: 'Deal Without Offer', newest: 3, offers: [] },
+      { ...deal, id: 107, vendorId: 'without-priority', name: 'Deal Without Priority', newest: 0 },
+    ];
+    jest.mocked(fetchCloudCatalogue).mockResolvedValueOnce({
+      ...catalogue, deals: candidates, heroSlides: [], rewards: [], source: 'cloud', updatedAt: Date.now(),
+    });
+    const newDeals = [candidates[3], candidates[2]].map(({ id, vendorId, name }) => ({ id: String(id), vendorId, name }));
+    queryClient.setQueryData(homeQueryOptions.previews().queryKey, { brands: [], newDeals, trending: [] });
+    params.mockReturnValue({ section: 'new' });
+
+    const view = await wrap(<QueryClientProvider client={queryClient}><CatalogueProvider><VendorsScreen /></CatalogueProvider></QueryClientProvider>);
+    await view.findByLabelText('Deal Alpha');
+    expect(view.getByRole('button', { name: /Top/, selected: true })).toBeTruthy();
+    expect(view.getAllByLabelText(/^Deal /).map(card => card.props.accessibilityLabel))
+      .toEqual(['Deal Home First', 'Deal Home Second', 'Deal Zulu', 'Deal Alpha']);
   });
   it('uses the source guest auth prompt for redemption history', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

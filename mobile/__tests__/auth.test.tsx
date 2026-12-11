@@ -22,7 +22,7 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: (fn: () => unknown) => fn(),
     useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
     useReducedMotion: () => true,
-    useSharedValue: (value: unknown) => ({ value }),
+    useSharedValue: (value: unknown) => ({ value, get: () => value, set: (next: unknown) => { value = next; } }),
     withDelay: (_delay: number, value: unknown) => value,
     withRepeat: (value: unknown) => value,
     withSequence: (...values: unknown[]) => values[values.length - 1],
@@ -69,15 +69,12 @@ describe('Kouponly account onboarding entry', () => {
     await fireEvent.press(view.getByText('Send login code'));
     expect(await view.findByText('Could not send the code.')).toBeTruthy();
   });
-  it('requires name, date of birth, institution and phone before starting registration', async () => {
+  it('requires an email before starting registration', async () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ flow: 'signup' });
-    jest.spyOn(couponlyBackend,'registrationInstitutions').mockResolvedValue([]);
     const begin = jest.spyOn(couponlyBackend,'beginStudentRegistration');
     const view = await onboarding();
-    expect(view.getByText('Step 1 of 3')).toBeTruthy();
-    await fireEvent.changeText(view.getByLabelText('Email address'), 'student@gmail.com');
-    await fireEvent.changeText(view.getByLabelText('Full name'), 'Test Student');
-    await fireEvent.press(view.getByText('Continue to documents'));
+    expect(view.getByLabelText('University email')).toBeTruthy();
+    await fireEvent.press(view.getByText('Send email code'));
     expect(begin).not.toHaveBeenCalled();
   });
 });

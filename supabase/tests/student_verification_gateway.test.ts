@@ -11,7 +11,7 @@ Deno.test("registration validates all five details and normalizes contact inform
     try { studentDetails({...values,[key]:""}); } catch { failed = true; }
     if (!failed) throw new Error("Registration accepted a missing " + key);
   }
-  for (const invalid of [{dob:"1999-02-29"}, {dob:"2020-01-01"}, {phone:"9123456780"}]) {
+  for (const invalid of [{dob:"1999-02-29"}, {dob:"2999-01-01"}, {phone:"9123456780"}]) {
     let failed = false;
     try { studentDetails({...values,...invalid}); } catch { failed = true; }
     if (!failed) throw new Error("Registration accepted an invalid date or phone");
@@ -131,5 +131,39 @@ Deno.test("a failed decision email stays queued and a successful retry clears it
     globalThis.fetch = fetchOriginal;
     if (keyOriginal === undefined) Deno.env.delete("RESEND_API_KEY");
     else Deno.env.set("RESEND_API_KEY",keyOriginal);
+  }
+});
+
+Deno.test("standard verification keeps only eligibility and account metadata", async () => {
+  const {eligibilityDetails} = await import("../functions/_shared/student-registration.ts");
+  const details = eligibilityDetails({method:"institutional_email",email:" TEST@CAMPUS.EXAMPLE ",
+    dob:"2001-01-01",phone:"+919876543210",universityId:"123",studentId:"123"});
+  if (details.email !== "test@campus.example" || ["dob","phone","universityId","studentId"].some(key => key in details)) {
+    throw new Error("Unexpected data was retained for institutional email verification");
+  }
+});
+
+Deno.test("reviewed proof deletion keeps paths for retry until storage confirms removal", async () => {
+  const {purgeReviewedEnrollmentProof} = await import("../functions/_shared/student-verification-review.ts");
+  const row = {documents: [{path:"registration/test/proof.pdf"}]};
+  let storageFailed = true;
+  const query = {
+    select: () => query, eq: () => query, in: () => query,
+    maybeSingle: () => Promise.resolve({data:row}),
+    update: (fields: typeof row) => ({eq: () => Promise.resolve(Object.assign(row,fields))}),
+  };
+  const service = {
+    from: () => query,
+    storage: {from: () => ({remove: (paths: string[]) => {
+      if (paths.join() !== "registration/test/proof.pdf") throw new Error("Wrong proof path");
+      return Promise.resolve({error: storageFailed ? new Error("Storage is unavailable") : null});
+    }})},
+  };
+  if (await purgeReviewedEnrollmentProof(service,"request-1") || row.documents.length !== 1) {
+    throw new Error("Proof was dequeued before storage removal");
+  }
+  storageFailed = false;
+  if (!(await purgeReviewedEnrollmentProof(service,"request-1")) || row.documents.length) {
+    throw new Error("Proof was not dequeued after storage removal");
   }
 });

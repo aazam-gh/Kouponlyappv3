@@ -1,3 +1,5 @@
+import type { Deal } from './data';
+
 export type VendorSortMode = 'alphabetical' | 'coupon-availability';
 type SortableVendor = { name?: string };
 
@@ -5,6 +7,12 @@ export const vendorSortOptions: { id: VendorSortMode; label: string; icon: 'text
   { id: 'alphabetical', label: 'Alphabetical', icon: 'text-outline' },
   { id: 'coupon-availability', label: 'Coupon availability', icon: 'ticket-outline' },
 ];
+
+export function rankNewDeals(deals: readonly Deal[]): Deal[] {
+  return deals
+    .filter(deal => deal.newest > 0 && deal.offers?.length)
+    .sort((a, b) => a.newest - b.newest || a.name.localeCompare(b.name) || String(a.vendorId || a.id).localeCompare(String(b.vendorId || b.id)));
+}
 
 export function sortVendors<T extends SortableVendor>(
   vendors: readonly T[],

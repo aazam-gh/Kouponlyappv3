@@ -17,7 +17,7 @@ export type VerificationRow = {
 }
 export type VerificationDetail = VerificationRow & {
   emailVerified: boolean; reviewer: string | null; reviewed_at: string | null; rejection_reason: string | null;
-  reviewer_comments: string | null; is_reverification: boolean; documents: Document[];
+  reviewer_comments: string | null; is_reverification: boolean; redacted_proof: boolean; documents: Document[];
   previous: { id:string; status:string; rejection_reason:string | null }[];
   fresh: { id:string; status:string }[];
   alerts: { id:string; resolution:string | null }[];

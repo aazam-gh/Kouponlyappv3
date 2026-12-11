@@ -15,7 +15,8 @@ import HomeScreen from '../app/(tabs)/index';
 import SavedScreen from '../components/screens/saved-screen';
 import WorkScreen from '../app/work';
 import { router } from 'expo-router';
-import { loadFixture, clearFixture } from '../test/catalogue-fixture';
+import { loadFixture, clearFixture, fixture } from '../test/catalogue-fixture';
+import { fetchVendorMapLocations } from '../lib/nearby-vendors';
 import { CatalogueProvider } from '../lib/catalogue';
 import { NearbyProvider } from '../lib/nearby';
 import { RedemptionSheet } from '../components/RedemptionSheet';
@@ -70,6 +71,35 @@ describe('mobile showcase states', () => {
     });
     expect(view.queryByText('Location access needed')).toBeNull();
     expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('ranks the ten closest vendors with an available branch offer', async () => {
+    mockHomeOrder = ['nearby-vendors'];
+    jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValueOnce({ status: 'granted', canAskAgain: true, granted: true, expires: 'never' } as Location.LocationPermissionResponse);
+    const deal = fixture().deals[0];
+    const offer = deal.offers![0];
+    const branch = (rank: number) => ({
+      ...deal, name: `Partner ${rank}`, vendorId: `rank-${rank}`, locationId: `branch-${rank}`,
+      latitude: 25.3, longitude: 51.5 + rank / 1000, offers: [offer],
+    });
+    const nearest = branch(1);
+    jest.mocked(fetchVendorMapLocations).mockResolvedValueOnce([
+      ...Array.from({ length: 12 }, (_, index) => branch(12 - index)),
+      { ...nearest, locationId: 'empty-nearest-branch', longitude: 51.5001, offers: [] },
+      { ...branch(0), name: 'Sold Out Partner', offers: [{ ...offer, redemptionLimit: 1, redemptionCount: 1 }] },
+    ]);
+
+    const view = await wrapper(<HomeScreen />);
+    await view.findByLabelText(/^Partner 1\b/);
+    const cards = view.getAllByLabelText(/^Partner \d+\b/);
+    expect(cards.map(card => card.props.accessibilityLabel.match(/^Partner \d+/)[0]))
+      .toEqual(Array.from({ length: 10 }, (_, index) => `Partner ${index + 1}`));
+    expect(view.queryByLabelText(/^Sold Out Partner/)).toBeNull();
+    await fireEvent.press(cards[0]);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/kouponly/vendor/[id]',
+      params: { id: nearest.vendorId, branch: nearest.locationId, offerId: offer.id },
+    });
   });
 
   it('renders only the Home sections selected by the CMS', async () => {

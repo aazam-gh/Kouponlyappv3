@@ -1,4 +1,4 @@
-import { REJECTION_REASONS, VERIFICATION_FIELDS, verificationDetail } from "../_shared/student-verification-review.ts";
+import { REJECTION_REASONS, VERIFICATION_FIELDS, verificationDetail, purgeReviewedEnrollmentProof } from "../_shared/student-verification-review.ts";
 import { sendVerificationDecision } from "../_shared/verification-email.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { summarizeTickets, processNotificationReceipts } from "../_shared/push.ts";
@@ -365,8 +365,14 @@ Deno.serve(async (request) => {
           p_request_id:id,p_actor:user.id,p_decision:decision,p_reason:rejectionText || null,p_applicant:applicant,p_reasons:reasons,p_comments:comments || null,
         });
         if(error)throw error;
-        const emailSent = await sendVerificationDecision(service,id).catch(() => false);
-        return response({success:true,emailSent});
+        const [emailSent, proofDeleted] = await Promise.all([
+          sendVerificationDecision(service,id).catch(() => false),
+          purgeReviewedEnrollmentProof(service,id).catch(error => {
+            console.warn("Enrollment proof deletion queued for retry", error);
+            return false;
+          }),
+        ]);
+        return response({success:true,emailSent,proofDeleted});
       }
       case "listPendingVerificationRequests": {
         requireAdmin();

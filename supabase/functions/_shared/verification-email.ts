@@ -25,7 +25,7 @@ export async function sendVerificationDecision(service: any, id: string): Promis
         request.rejection_reason && "Rejection reasons\n" + String(request.rejection_reason).split("; ").map(reason => "• " + reason).join("\n"),
         request.reviewer_comments && "Reviewer comments\n" + request.reviewer_comments,
         request.is_reverification ? "Open your Kouponly profile to submit current enrolment documents again."
-          : "You can continue browsing as a guest. When you next redeem a discount, register again with a clear student ID or another official document showing current enrolment. You can reuse your email and phone number if they are available.",
+          : "You can continue browsing as a guest. When you next redeem a discount, try again with a university email or redacted proof of current enrollment.",
         "For help, email info@kouponly.in.\n\nTeam Kouponly",
       ].filter(Boolean).join("\n\n");
     const result = await fetch("https://api.resend.com/emails", {

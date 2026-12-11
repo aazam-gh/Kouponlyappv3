@@ -43,7 +43,7 @@ function ProfileEditor() {
   const [saving, setSaving] = React.useState(false);
   const loading = authLoading || profileLoading;
   const [initialDraft, setInitialDraft] = React.useState<{ firstName: string; lastName: string; dob: Date | null; mobile: string } | null>(null);
-  const [fieldErrors, setFieldErrors] = React.useState<{ firstName?: string; lastName?: string; mobile?: string }>({});
+  const [fieldErrors, setFieldErrors] = React.useState<{ firstName?: string; lastName?: string }>({});
   React.useEffect(() => {
     if (loading || profileError || initialDraft) return;
     const currentNames = profile.full_name.trim().split(/\s+/);
@@ -72,9 +72,9 @@ function ProfileEditor() {
   };
   const changeAvatar = () => void chooseAvatar().catch((error) => Alert.alert(t('error'), error instanceof Error ? error.message : t('profile_update_failure')));
   const save = async () => {
-    const errors = { firstName: firstName.trim() ? undefined : t('first_name_required'), lastName: lastName.trim() ? undefined : t('last_name_required'), mobile: mobile.trim() ? undefined : t('phone_number_required') };
+    const errors = { firstName: firstName.trim() ? undefined : t('first_name_required'), lastName: lastName.trim() ? undefined : t('last_name_required') };
     setFieldErrors(errors);
-    if (errors.firstName || errors.lastName || errors.mobile) return;
+    if (errors.firstName || errors.lastName) return;
     setSaving(true);
     try {
       if (!user) throw new Error('Sign in to edit your profile.');
@@ -114,7 +114,7 @@ function ProfileEditor() {
             {!profile.date_of_birth_edit_used ? <Text style={[styles.dateAction, { color: theme.brandText }]}>{t('edit')}</Text> : null}
           </ScalePressable>
         </View>
-        <OnboardingField label={`${t('phone_number')} (${t('required')})`} error={fieldErrors.mobile} value={mobile} onChangeText={value => { setMobile(value); if (fieldErrors.mobile) setFieldErrors(current => ({ ...current, mobile: undefined })); }} placeholder={t('phone_number_placeholder')} autoComplete="tel" textContentType="telephoneNumber" keyboardType="phone-pad" editable={!saving && !profile.mobile_edit_used} textAlign={isRTL ? 'right' : 'left'} />
+        <OnboardingField label={t('phone_number')} value={mobile} onChangeText={setMobile} placeholder={t('phone_number_placeholder')} autoComplete="tel" textContentType="telephoneNumber" keyboardType="phone-pad" editable={!saving && !profile.mobile_edit_used} textAlign={isRTL ? 'right' : 'left'} />
         {profile.mobile_edit_used ? <Text style={[styles.lockHint, { color: theme.mutedText }]}>{t('edit_used')}</Text> : null}
         <View style={[styles.emailNotice, { backgroundColor: theme.cardMuted, borderColor: theme.border }, isRTL && styles.emailNoticeRTL]}>
           <Text style={[styles.emailNoticeLabel, { color: theme.mutedText }, isRTL && styles.textRTL]}>{t('account_information')}</Text>

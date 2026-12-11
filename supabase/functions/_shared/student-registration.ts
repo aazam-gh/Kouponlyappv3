@@ -23,9 +23,6 @@ export function studentDetails(value: Record<string, unknown>) {
     date.toISOString().slice(0, 10) !== dob || date.getTime() > Date.now() || dob < "1900-01-01") {
     registrationError("Enter a valid date of birth.");
   }
-  const earliestAdult = new Date();
-  earliestAdult.setUTCFullYear(earliestAdult.getUTCFullYear()-18);
-  if (date > earliestAdult) registrationError("You must be at least 18 to create a Kouponly account.");
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) registrationError("Enter a phone number with its country code, such as +91.");
   if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     registrationError("Enter a valid personal email address.");
@@ -33,6 +30,26 @@ export function studentDetails(value: Record<string, unknown>) {
   if (!universityId || universityId.length > 200) registrationError("Select your college or university.");
   return {fullName, firstName, lastName: surname.join(" "), dob, phone, email, universityId,
     ...(/^[A-Z0-9]{5}$/.test(inviteCode) ? {inviteCode} : {})};
+}
+
+export function eligibilityDetails(value: Record<string, unknown>) {
+  const method = value.method;
+  if (method !== "institutional_email" && method !== "document") {
+    registrationError("Choose a student verification method.");
+  }
+  const email = String(value.email || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    registrationError("Enter a valid email address.");
+  }
+  const fullName = String(value.fullName || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+  if ((fullName || method === "document") &&
+    (fullName.length < 2 || fullName.length > 160 || !/\p{L}/u.test(fullName) || /\p{C}/u.test(fullName))) {
+    registrationError("Enter the name shown on your enrollment proof.");
+  }
+  const [firstName = "", ...surname] = fullName.split(" ");
+  const inviteCode = String(value.inviteCode || "").trim().toUpperCase();
+  return { method, email, fullName, firstName, lastName: surname.join(" "),
+    ...(/^[A-Z0-9]{5}$/.test(inviteCode) ? {inviteCode} : {}) };
 }
 
 export function studentDocument(encoded: unknown) {
@@ -74,9 +91,11 @@ export async function studentRegistration(ctx: RegistrationContext) {
   const duplicate = () => registrationError("An account already exists with these details", 409, "DUPLICATE_REGISTRATION");
 
   if (action === "beginStudentRegistration") {
-    const details = studentDetails(data);
+    const details = data.method === undefined ? studentDetails(data) : eligibilityDetails(data);
+    const method = "method" in details ? details.method : null;
     let reverificationId: string | null = null;
     if (data.reverify === "true") {
+      if (method && method !== "document") registrationError("Submit redacted enrollment proof to reverify.", 403);
       const user = ctx.user;
       if (!user || user.email?.toLowerCase() !== details.email) registrationError("Sign in with your registered email to reverify.",403);
       const {data:student,error} = await service.from("couponly_students").select("id")
@@ -87,10 +106,23 @@ export async function studentRegistration(ctx: RegistrationContext) {
     }
     await rate("registration:start:ip:" + ctx.ip, 25, 3600);
     await rate("registration:start:email:" + details.email, 8, 3600);
-    await rate("registration:start:phone:" + details.phone, 8, 3600);
-    const {data:allowed, error} = await service.rpc("kouponly_registration_check", {p_details: details, p_excluded:reverificationId});
-    if (error) throw error;
-    if (!allowed) duplicate();
+    if (method) {
+      const {error} = await service.rpc("kouponly_registration_eligibility", {
+        p_method: method, p_email: details.email,
+      });
+      if (error) throw error;
+      if (!reverificationId) {
+        const {data:student,error:studentError} = await service.from("couponly_students")
+          .select("id").eq("email",details.email).limit(1).maybeSingle();
+        if (studentError) throw studentError;
+        if (student) duplicate();
+      }
+    } else if ("phone" in details) {
+      await rate("registration:start:phone:" + details.phone, 8, 3600);
+      const {data:allowed,error} = await service.rpc("kouponly_registration_check", {p_details:details,p_excluded:reverificationId});
+      if (error) throw error;
+      if (!allowed) duplicate();
+    }
     const secret = randomToken();
     const {data:draft, error:insertError} = await service.from("kouponly_registration_drafts")
       .insert({details, secret_hash: await sha256(secret),reverification_student_id:reverificationId}).select("id").single();
@@ -105,18 +137,21 @@ export async function studentRegistration(ctx: RegistrationContext) {
     .eq("id", id).eq("secret_hash", await sha256(secret)).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (error) throw error;
   if (!draft) registrationError("This registration expired. Start again.", 404);
-  const email = draft.details.email;
+  const {email, method} = draft.details;
+  const requiresDocument = !method || method === "document";
   if (draft.reverification_student_id && draft.reverification_student_id !== ctx.user?.id) registrationError("Sign in to the same student account.",403);
   const bucket = service.storage.from(STUDENT_DOCUMENT_BUCKET);
 
   if (action === "uploadStudentRegistrationDocument") {
+    if (!requiresDocument) registrationError("This verification method does not accept documents.");
+    if (method === "document" && data.redacted !== true) registrationError("Confirm you have covered unrelated personal information.");
     if (draft.otp_hash || draft.documents.length >= 1) registrationError("Only one document can be uploaded before verifying your email.");
     await rate("registration:upload:ip:" + ctx.ip, 70, 3600);
     await rate("registration:upload:draft:" + id, 15, 3600);
     const document = studentDocument(data.base64);
     const documentId = crypto.randomUUID();
     const path = "registration/" + id + "/" + documentId + "." + document.extension;
-    const {error:uploadError} = await bucket.upload(path, document.bytes, {contentType: document.type, upsert: false});
+    const {error:uploadError} = await bucket.upload(path, document.bytes, {contentType: document.type, upsert: false, ...(method === "document" ? {cacheControl:"0"} : {})});
     if (uploadError) throw uploadError;
     const stored = {id: documentId, type: document.type, path, name: "Document." + document.extension};
     const {data:added, error:addError} = await service.rpc("kouponly_add_registration_document", {p_draft:id, p_document:stored});
@@ -144,7 +179,8 @@ export async function studentRegistration(ctx: RegistrationContext) {
 
   if (action === "sendStudentRegistrationCode") {
     if (draft.processing_until && Date.parse(draft.processing_until)>Date.now()) registrationError("Your registration is being completed. Try again shortly.",409);
-    if (draft.completed_request_id || !draft.documents.length) registrationError("Upload at least one document before verifying your email.");
+    if (draft.completed_request_id) registrationError("This registration is already complete.");
+    if (requiresDocument && !draft.documents.length) registrationError("Upload a document before verifying your email.");
     await rate("registration:send:ip:" + ctx.ip, 30, 900);
     await rate("registration:send:email:" + email, 5, 900);
     const resendKey = Deno.env.get("RESEND_API_KEY");
@@ -178,13 +214,15 @@ export async function studentRegistration(ctx: RegistrationContext) {
     if (!/^\d{6}$/.test(code) || draft.otp_hash !== hash || !draft.otp_expires_at || Date.parse(draft.otp_expires_at) <= Date.now()) {
       registrationError("The verification code has expired or is incorrect.");
     }
-    const claim = await service.rpc("kouponly_claim_registration",{p_draft:id,p_otp_hash:hash});
+    const claim = await service.rpc(method ? "kouponly_claim_eligibility_registration" : "kouponly_claim_registration",
+      {p_draft:id,p_otp_hash:hash});
     if (claim.error) throw claim.error;
     if (claim.data === "duplicate") duplicate();
     if (claim.data === "busy") registrationError("A matching registration is being processed. Try your code again shortly.",409);
     const completed = claim.data === "completed";
     let uid: string;
     let requestId: string;
+    let status: string;
     const lookup = () => service.rpc("kouponly_registration_auth_user",{p_email:email});
     try {
       const result = await lookup();
@@ -208,11 +246,13 @@ export async function studentRegistration(ctx: RegistrationContext) {
           if (confirmed.error) throw confirmed.error;
         }
       }
-      const finished = await service.rpc("kouponly_finish_registration",{p_draft:id,p_user:uid,p_otp_hash:hash});
+      const finished = await service.rpc(method ? "kouponly_finish_eligibility_registration" : "kouponly_finish_registration",
+        {p_draft:id,p_user:uid,p_otp_hash:hash});
       if (finished.error) throw finished.error;
       if (finished.data.duplicate) duplicate();
       if (finished.data.studentId !== uid) registrationError("This application is no longer active.",409);
       requestId = finished.data.requestId;
+      status = finished.data.status || "pending";
     } catch (error) {
       if (!completed) {
         await service.rpc("kouponly_discard_registration_identity",{p_draft:id});
@@ -224,7 +264,7 @@ export async function studentRegistration(ctx: RegistrationContext) {
     if (link.error || link.data.user?.id !== uid) throw link.error || new Error("Unable to sign in to the registered account.");
     const verified = await client.auth.verifyOtp({type:"magiclink",token_hash:link.data.properties.hashed_token});
     if (verified.error || !verified.data.session) throw verified.error || new Error("Unable to sign in to the registered account.");
-    return {requestId,statusToken:draft.reverification_student_id ? null : secret,accessToken:verified.data.session.access_token,
+    return {requestId,status,statusToken:draft.reverification_student_id ? null : secret,accessToken:verified.data.session.access_token,
       refreshToken:verified.data.session.refresh_token};
   }
 
