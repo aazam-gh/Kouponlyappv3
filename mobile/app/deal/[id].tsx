@@ -28,6 +28,7 @@ import { safeWebUrl } from '@/lib/vendor-links';
 import { Colors } from '@/constants/Colors';
 import ProfileSprites from '@/components/profile/ProfileSprites';
 import { VendorMenu } from '@/components/VendorMenu';
+import { VendorEvents } from '@/components/events/EventSections';
 
 const OFFER_LAYOUT = LinearTransition.duration(220).easing(Easing.bezier(0.22, 1, 0.36, 1)).reduceMotion(ReduceMotion.System);
 const OFFER_DETAILS_EXIT_MS = 180;
@@ -48,7 +49,7 @@ export default function DealDetail({ dealId, loadedDeal, preview, pendingVendor 
   const headerTopInset = Math.max(insets.top, Platform.OS === 'android' ? NativeStatusBar.currentHeight || 40 : 0);
   const { reduceMotion } = useMotionPreferences();
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id: string; offer?: string; offerId?: string; branch?: string }>();
+  const params = useLocalSearchParams<{ id: string; offer?: string; offerId?: string; branch?: string; eventId?: string }>();
   const id = loadedDeal ? String(loadedDeal.id) : dealId || params.id;
   const offerParam = params.offer;
   const selectedIndex = Number(offerParam ?? 0);
@@ -191,6 +192,7 @@ export default function DealDetail({ dealId, loadedDeal, preview, pendingVendor 
             {deal.locations?.map(location => <AccessiblePressable key={location.id} accessibilityRole="button" accessibilityState={{ selected: branch?.id === location.id }} accessibilityLabel={`Select ${location.name || location.address}`} onPress={() => setChosenBranch(location.id)} style={[s.actionPill, branch?.id === location.id && { borderColor: C.lime }]}><Text style={s.callPillText}>{location.name || location.address}</Text></AccessiblePressable>)}
           </ScrollView>
         </View> : null}
+        <VendorEvents vendorId={String(deal.vendorId || deal.id)} selectedEventId={params.eventId} />
         <View style={[s.promosHeader, isRTL && s.rowReverse]}>
           <Text accessibilityRole="header" style={s.promosHeading}>Available Promos</Text>
           {!!deal.menuImages?.length && <AccessiblePressable accessibilityRole="button" accessibilityLabel={t('Menu')} onPress={() => setMenuOpen(true)} style={[s.actionPill, s.menuPill]}>

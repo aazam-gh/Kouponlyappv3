@@ -12,9 +12,10 @@ type Props = {
   highlight: string;
   onSeeMore?: () => void;
   headingStyle?: StyleProp<TextStyle>;
+  foregroundColor?: string;
 };
 
-export default function HomeSectionHeading({ prefix, highlight, onSeeMore, headingStyle }: Props) {
+export default function HomeSectionHeading({ prefix, highlight, onSeeMore, headingStyle, foregroundColor }: Props) {
   const { theme } = useAppTheme();
   const { isRTL } = useAppLocale();
   return (
@@ -23,12 +24,12 @@ export default function HomeSectionHeading({ prefix, highlight, onSeeMore, headi
         style={[
           styles.heading,
           Typography.getTextDirectionStyle({ isRTL }),
-          { color: theme.text },
+          { color: foregroundColor ?? theme.text },
           headingStyle,
         ]}
       >
         {prefix}
-        <Text style={[styles.highlight, { color: theme.text }]}>{highlight}</Text>
+        <Text style={[styles.highlight, { color: foregroundColor ?? theme.text }]}>{highlight}</Text>
       </AppText>
       {onSeeMore ? <ScalePressable accessibilityRole="button" accessibilityLabel={`See more ${prefix}${highlight}`} onPress={onSeeMore} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: theme.brandText, fontSize: 14, ...Typography.getTextVariantStyle('bodyStrong') }}>See More</Text></ScalePressable> : null}
     </View>

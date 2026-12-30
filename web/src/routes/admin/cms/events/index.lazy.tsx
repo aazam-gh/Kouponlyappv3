@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createLazyFileRoute, useNavigate } from '@tanstack/react-router'
 import {
-    ArrowDown,
     ArrowLeft,
-    ArrowUp,
     CalendarDays,
     Image as ImageIcon,
     Loader2,
@@ -16,9 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
-import { deletePublicMedia, uploadImage } from '@/lib/upload'
-import { supabase } from '@/lib/supabase'
-import { saveCmsDocument } from '@/lib/admin-cms'
+import { loadEventAdmin, saveEventRows, deleteEventRow, uploadEventBanner, deleteEventBanner, localEvents } from '@/lib/event-admin'
 import { cn } from '@/lib/utils'
 import type { StudentEvent } from '@/types/events'
 import { logAdminRead } from '@/lib/admin-read-logging'
@@ -36,8 +32,11 @@ function createBlankEvent(): StudentEvent {
         locationEn: '',
         imageUrl: '',
         link: '',
+        vendorId: '',
+        category: 'Activity',
         startsAt: null,
-        isActive: true,
+        endsAt: null,
+        isActive: false,
     }
 }
 
@@ -55,31 +54,48 @@ function toDateTimeInput(value: StudentEvent['startsAt']) {
 
     if (Number.isNaN(date.getTime())) return ''
 
-    const offsetMs = date.getTimezoneOffset() * 60_000
-    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16)
+    return new Date(date.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 16)
 }
 
 function normalizeEventForWrite(event: StudentEvent) {
     const now = new Date().toISOString()
-    const startsAtValue = toDateTimeInput(event.startsAt)
+    const toIso = (value: StudentEvent['startsAt']) => {
+        if (!value) return null
+        const date = new Date(value)
+        return Number.isNaN(date.getTime()) ? null : date.toISOString()
+    }
 
     return {
+        ...event,
         id: event.id,
+        vendorId: event.vendorId || '',
+        category: event.category || 'Activity',
+        endsAt: toIso(event.endsAt),
         titleEn: event.titleEn.trim(),
         descriptionEn: event.descriptionEn?.trim() || '',
         locationEn: event.locationEn?.trim() || '',
         imageUrl: event.imageUrl || '',
         link: event.link?.trim() || '',
-        startsAt: startsAtValue ? new Date(startsAtValue).toISOString() : null,
+        startsAt: toIso(event.startsAt),
         isActive: event.isActive !== false,
         createdAt: event.createdAt || now,
         updatedAt: now,
     } satisfies StudentEvent
 }
 
+function eventSignature(event: StudentEvent) {
+    const { createdAt: _created, updatedAt: _updated, ...fields } = normalizeEventForWrite(event)
+    return JSON.stringify(fields)
+}
+
 function EventsManagement() {
     const navigate = useNavigate()
+    const savedSignatures = useRef(new Map<string, string>())
     const [events, setEvents] = useState<StudentEvent[]>([])
+    const [selectedId, setSelectedId] = useState<string | null>(null)
+    const [vendors, setVendors] = useState<{ id: string; name: string }[]>([])
+    const [metrics, setMetrics] = useState<Record<string, { registrations: number; attendances: number; photos: number }>>({})
+    const [metricsUnavailable, setMetricsUnavailable] = useState(false)
     const [lastUpdated, setLastUpdated] = useState('')
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -95,9 +111,15 @@ function EventsManagement() {
     const fetchEvents = async () => {
         setLoading(true)
         try {
-            const { data, error } = await supabase.from('couponly_events').select('*').order('starts_at')
-            if (error) throw error
-            const nextEvents = (data || []).map(row => ({ id: row.id, titleEn: row.title, descriptionEn: row.payload?.descriptionEn || '', locationEn: row.payload?.locationEn || '', imageUrl: row.image_path || '', link: row.payload?.link || '', startsAt: row.starts_at, isActive: row.published, createdAt: row.payload?.createdAt, updatedAt: row.payload?.updatedAt })) as StudentEvent[]
+            const { events: data, vendors, metrics, metricsError } = await loadEventAdmin()
+            setMetricsUnavailable(metricsError)
+            if (!metricsError) {
+                setMetrics(Object.fromEntries(metrics.map(row => [
+                    row.event_id, { registrations: Number(row.registrations), attendances: Number(row.attendances), photos: Number(row.photos) },
+                ])))
+            }
+            setVendors(vendors)
+            const nextEvents = (data || []).map(row => ({ ...row.payload, id: row.id, titleEn: row.title, descriptionEn: row.description || row.payload?.descriptionEn || '', locationEn: row.location || row.payload?.locationEn || '', venueLatitude: row.venue_latitude ?? null, venueLongitude: row.venue_longitude ?? null, vendorId: row.vendor_id || '', category: row.category || 'Activity', endsAt: row.ends_at, imageUrl: row.image_path || '', link: row.payload?.link || '', startsAt: row.starts_at, isActive: row.published, createdAt: row.payload?.createdAt, updatedAt: row.payload?.updatedAt })) as StudentEvent[]
 
             logAdminRead('cms-events', {
                 docsFetched: nextEvents.length,
@@ -105,7 +127,9 @@ function EventsManagement() {
                 note: 'expected-small-managed-list',
             })
 
+            savedSignatures.current = new Map(nextEvents.map(event => [event.id, eventSignature(event)]))
             setEvents(nextEvents)
+            setSelectedId(current => nextEvents.some(event => event.id === current) ? current : nextEvents[0]?.id ?? null)
             setLastUpdated(nextEvents.reduce((latest, event) => event.updatedAt && event.updatedAt > latest ? event.updatedAt : latest, ''))
         } catch (error) {
             console.error('Error fetching events:', error)
@@ -116,22 +140,26 @@ function EventsManagement() {
     }
 
     const saveEvents = async (updatedEvents: StudentEvent[]) => {
-        const normalized = updatedEvents.map(normalizeEventForWrite)
+        const changed = updatedEvents.filter(event => savedSignatures.current.get(event.id) !== eventSignature(event))
+        if (!changed.length) { toast.info('No changes to save'); return }
+        const normalized = changed.map(normalizeEventForWrite)
         const now = new Date().toISOString()
+        const invalid = normalized.find(event => !event.titleEn || event.isActive && (
+            !event.vendorId || !event.locationEn || !event.descriptionEn ||
+            !event.startsAt || !event.endsAt || new Date(event.endsAt).getTime() <= new Date(event.startsAt).getTime()
+        ))
+        if (invalid) {
+            toast.error('Every event needs a title. Published events also need a vendor, location, description and an end time after the start.')
+            return
+        }
 
         setSaving(true)
         try {
-            const { error } = await supabase.from('couponly_events').upsert(normalized.map(event => ({ id: event.id, title: event.titleEn, starts_at: event.startsAt, image_path: event.imageUrl, published: event.isActive, payload: event })))
-            if (error) throw error
-            await saveCmsDocument('events', {
-                events: normalized,
-                lastUpdated: now,
-            })
-
+            await saveEventRows(normalized.map(event => ({ id: event.id, title: event.titleEn, starts_at: event.startsAt, ends_at: event.endsAt, vendor_id: event.vendorId || null, category: event.category, location: event.locationEn, venue_latitude: event.venueLatitude ?? null, venue_longitude: event.venueLongitude ?? null, description: event.descriptionEn, image_path: event.imageUrl, published: event.isActive, payload: event })))
             if (pendingDeletions.length > 0) {
                 await Promise.all(pendingDeletions.map(async (url) => {
                     try {
-                        await deletePublicMedia(url)
+                        await deleteEventBanner(url)
                     } catch (error) {
                         console.error('Failed to delete event image:', url, error)
                     }
@@ -139,7 +167,9 @@ function EventsManagement() {
                 setPendingDeletions([])
             }
 
-            setEvents(normalized)
+            normalized.forEach(event => savedSignatures.current.set(event.id, eventSignature(event)))
+            const saved = new Map(normalized.map(event => [event.id, event]))
+            setEvents(current => current.map(event => saved.get(event.id) ?? event))
             setLastUpdated(now)
             toast.success('Events saved successfully')
         } catch (error) {
@@ -154,45 +184,44 @@ function EventsManagement() {
         setEvents(events.map((event) => event.id === eventId ? { ...event, ...updates } : event))
     }
 
+    const refreshMetrics = async () => {
+        try {
+            const { metrics: latest, metricsError } = await loadEventAdmin()
+            setMetricsUnavailable(metricsError)
+            if (!metricsError) setMetrics(Object.fromEntries(latest.map(row => [row.event_id, {
+                registrations: Number(row.registrations), attendances: Number(row.attendances), photos: Number(row.photos),
+            }])))
+        } catch { toast.error('Could not refresh event activity') }
+    }
+
     const addEvent = () => {
-        setEvents((current) => [...current, createBlankEvent()])
+        const event = createBlankEvent()
+        setEvents((current) => [...current, event])
+        setSelectedId(event.id)
     }
 
     const deleteEvent = async (event: StudentEvent) => {
-        if (!confirm(`Delete ${event.titleEn || 'this event'}?`)) return
+        if (!confirm(`Permanently delete ${event.titleEn || 'this event'} and all its registrations, attendance, reflections and photos?`)) return
 
         try {
-            const { error } = await supabase.from('couponly_events').delete().eq('id', event.id)
-            if (error) throw error
+            const cleaned = savedSignatures.current.has(event.id) ? await deleteEventRow(event.id) : true
             if (event.imageUrl) {
                 try {
-                    await deletePublicMedia(event.imageUrl)
+                    await deleteEventBanner(event.imageUrl)
                 } catch (error) {
                     console.error('Failed to delete event image:', event.imageUrl, error)
                 }
             }
             const remainingEvents = events.filter((item) => item.id !== event.id)
+            savedSignatures.current.delete(event.id)
             setEvents(remainingEvents)
-            await saveCmsDocument('events', {
-                events: remainingEvents.map(normalizeEventForWrite),
-                lastUpdated: new Date().toISOString(),
-            })
-            toast.success('Event deleted')
+            setSelectedId(remainingEvents[0]?.id ?? null)
+            if (cleaned) toast.success('Event deleted')
+            else toast.warning('Event deleted. Photo storage cleanup needs attention.')
         } catch (error) {
             console.error('Error deleting event:', error)
             toast.error('Failed to delete event')
         }
-    }
-
-    const moveEvent = (index: number, direction: 'up' | 'down') => {
-        const targetIndex = direction === 'up' ? index - 1 : index + 1
-        if (targetIndex < 0 || targetIndex >= events.length) return
-
-        const nextEvents = [...events]
-        const current = nextEvents[index]
-        nextEvents[index] = nextEvents[targetIndex]
-        nextEvents[targetIndex] = current
-        setEvents(nextEvents)
     }
 
     const triggerUpload = (eventId: string) => {
@@ -206,10 +235,9 @@ function EventsManagement() {
 
         setUploading(activeEventId)
         try {
-            const downloadURL = await uploadImage(
+            const downloadURL = await uploadEventBanner(
                 `events/${activeEventId}/${Date.now()}_${file.name}`,
-                file,
-                { maxWidth: 1600, quality: 0.82 }
+                file
             )
 
             const currentEvent = events.find((event) => event.id === activeEventId)
@@ -253,7 +281,8 @@ function EventsManagement() {
                             <CalendarDays className="w-5 h-5" />
                         </div>
                         <div>
-                            <h1 className="text-2xl font-bold tracking-tight">Student Events</h1>
+                            <h1 className="text-2xl font-bold tracking-tight">Kouponly Events</h1>
+                            {localEvents && <p className="text-xs font-semibold text-amber-700">Local sandbox · no live changes</p>}
                             <p className="text-xs text-gray-500 font-medium">{events.length} event{events.length !== 1 ? 's' : ''} configured</p>
                         </div>
                     </div>
@@ -280,7 +309,7 @@ function EventsManagement() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4">
                 <div>
                     <h2 className="text-lg font-bold text-gray-900">Mobile Event Feed</h2>
-                    <p className="text-sm text-gray-500">Saved to events and mirrored to cms/events for mobile fallback.</p>
+                    <p className="text-sm text-gray-500">Publish events for discovery and attendance in the mobile app.</p>
                 </div>
                 <Button
                     onClick={addEvent}
@@ -299,8 +328,20 @@ function EventsManagement() {
                 />
             </div>
 
+            {events.length > 0 && <section aria-label="Select event" className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
+                <h3 className="text-sm font-semibold text-gray-700">Event library</h3>
+                <div className="flex flex-wrap gap-2">
+                    {events.map(event => <button key={event.id} type="button" aria-pressed={selectedId === event.id}
+                        onClick={() => setSelectedId(event.id)}
+                        className={cn('rounded-xl border px-4 py-2 text-left text-sm transition-colors',
+                            selectedId === event.id ? 'border-green-600 bg-green-50 text-green-900' : 'border-gray-200 hover:bg-gray-50')}>
+                        <span className="block font-semibold">{event.titleEn || 'Untitled draft'}</span>
+                        <span className="text-xs text-gray-500">{event.isActive ? 'Published' : 'Draft'}</span>
+                    </button>)}
+                </div>
+            </section>}
             <div className="grid grid-cols-1 gap-5">
-                {events.map((event, index) => (
+                {events.filter(event => event.id === selectedId).map((event) => (
                     <div key={event.id} className="bg-[#F8F9F9] rounded-2xl p-6 border border-gray-100 shadow-sm">
                         <div className="flex flex-col xl:flex-row gap-6">
                             <button
@@ -329,7 +370,7 @@ function EventsManagement() {
 
                             <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Title English</Label>
+                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Event title</Label>
                                     <Input
                                         value={event.titleEn}
                                         onChange={(e) => updateEvent(event.id, { titleEn: e.target.value })}
@@ -338,7 +379,7 @@ function EventsManagement() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Description English</Label>
+                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Description</Label>
                                     <Textarea
                                         value={event.descriptionEn || ''}
                                         onChange={(e) => updateEvent(event.id, { descriptionEn: e.target.value })}
@@ -347,7 +388,7 @@ function EventsManagement() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Location English</Label>
+                                    <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Location</Label>
                                     <Input
                                         value={event.locationEn || ''}
                                         onChange={(e) => updateEvent(event.id, { locationEn: e.target.value })}
@@ -355,15 +396,41 @@ function EventsManagement() {
                                         className="bg-white border-gray-100 h-11 rounded-xl"
                                     />
                                 </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {(['venueLatitude', 'venueLongitude'] as const).map((field) => <div key={field} className="space-y-2">
+                                        <Label>{field === 'venueLatitude' ? 'Venue latitude' : 'Venue longitude'}</Label>
+                                        <Input type="number" step="any" value={event[field] ?? ''} placeholder={field === 'venueLatitude' ? '25.28691' : '51.52774'}
+                                            onChange={e => updateEvent(event.id, { [field]: e.target.value === '' ? null : Number(e.target.value) })}/>
+                                    </div>)}
+                                    <p className="col-span-2 text-xs text-gray-500">Enter the exact branch coordinates to enable attendance check-in.</p>
+                                </div>
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">Start Date</Label>
                                     <Input
                                         type="datetime-local"
                                         value={toDateTimeInput(event.startsAt)}
-                                        onChange={(e) => updateEvent(event.id, { startsAt: e.target.value ? new Date(e.target.value) : null })}
+                                        onChange={(e) => updateEvent(event.id, { startsAt: e.target.value ? new Date(e.target.value + '+03:00') : null })}
                                         className="bg-white border-gray-100 h-11 rounded-xl"
                                     />
                                 </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`vendor-${event.id}`}>Hosting vendor</Label>
+                                    <select id={`vendor-${event.id}`} value={event.vendorId || ''} onChange={e => updateEvent(event.id, { vendorId: e.target.value })} className="w-full bg-white border border-gray-200 h-11 rounded-xl px-3">
+                                        <option value="">Select a vendor</option>
+                                        {vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
+                                    </select>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`category-${event.id}`}>Category</Label>
+                                    <select id={`category-${event.id}`} value={event.category || 'Activity'} onChange={e => updateEvent(event.id, { category: e.target.value })} className="w-full bg-white border border-gray-200 h-11 rounded-xl px-3">
+                                        {['Activity', 'Board games', 'Pottery', 'Staycation', 'Trip', 'Food', 'Workshop', 'Other'].map(category => <option key={category}>{category}</option>)}
+                                    </select>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`end-${event.id}`}>End date and time</Label>
+                                    <Input id={`end-${event.id}`} type="datetime-local" value={toDateTimeInput(event.endsAt)} onChange={e => updateEvent(event.id, { endsAt: e.target.value ? new Date(e.target.value + '+03:00') : null })} className="bg-white border-gray-100 h-11 rounded-xl" />
+                                </div>
+                                <p className="text-xs text-gray-500 md:col-span-2">Times use Qatar time (UTC+03:00).</p>
                                 <div className="space-y-2">
                                     <Label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">External Link</Label>
                                     <Input
@@ -376,8 +443,43 @@ function EventsManagement() {
                             </div>
                         </div>
 
+                        <details className="mt-5">
+                            <summary className="cursor-pointer text-sm font-semibold text-gray-700">Mobile banner preview</summary>
+                            <div className="relative mt-3 min-h-36 max-w-md overflow-hidden rounded-2xl bg-slate-800 p-4 text-white">
+                                {event.imageUrl && <img src={event.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
+                                <div className="relative flex min-h-28 flex-col items-start justify-end gap-1">
+                                    <span className="rounded-full bg-white/20 px-2 py-1 text-xs font-semibold">{event.category || 'Activity'}</span>
+                                    <p className="text-lg font-bold">{event.titleEn || 'Event title'}</p>
+                                    <p className="text-xs text-white/90">{vendors.find(vendor => vendor.id === event.vendorId)?.name || 'Hosting vendor'} · {event.locationEn || 'Location'}</p>
+                                    <p className="text-xs text-white/80">{event.startsAt ? new Date(event.startsAt).toLocaleString() : 'Date and time'}</p>
+                                </div>
+                            </div>
+                        </details>
+
+                        <div className="mt-5 rounded-xl border border-gray-200 bg-white p-4">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-xs font-semibold text-gray-500">Event activity</p>
+                                <Button variant="outline" size="sm" onClick={() => void refreshMetrics()}>Refresh activity</Button>
+                            </div>
+                            {metricsUnavailable ? (
+                                <p className="mt-2 text-sm text-gray-500">Activity totals are unavailable.</p>
+                            ) : (
+                                <div className="mt-2 grid grid-cols-3 gap-3">
+                                    {(['registrations', 'attendances', 'photos'] as const).map(key => (
+                                        <div key={key}>
+                                            <p className="text-lg font-bold text-gray-900">{metrics[event.id]?.[key] ?? 0}</p>
+                                            <p className="text-xs capitalize text-gray-500">{key}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         <div className="flex flex-wrap items-center justify-between gap-4 pt-5 mt-5 border-t border-gray-200/70">
                             <button
+                                type="button"
+                                aria-pressed={event.isActive}
                                 onClick={() => updateEvent(event.id, { isActive: !event.isActive })}
                                 className="flex items-center gap-3"
                             >
@@ -390,32 +492,15 @@ function EventsManagement() {
                                         event.isActive ? "left-5.5" : "left-0.5"
                                     )} />
                                 </span>
-                                <span className="text-xs font-bold text-gray-600">{event.isActive ? 'Active' : 'Inactive'}</span>
+                                <span className="text-xs font-bold text-gray-600">{event.isActive ? 'Published' : 'Draft'}</span>
                             </button>
 
                             <div className="flex items-center gap-1.5">
                                 <Button
                                     variant="outline"
                                     size="icon"
-                                    onClick={() => moveEvent(index, 'up')}
-                                    disabled={index === 0}
-                                    className="rounded-xl h-9 w-9 border-gray-100 bg-white text-gray-500 hover:text-purple-600 hover:bg-purple-50"
-                                >
-                                    <ArrowUp className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="icon"
-                                    onClick={() => moveEvent(index, 'down')}
-                                    disabled={index === events.length - 1}
-                                    className="rounded-xl h-9 w-9 border-gray-100 bg-white text-gray-500 hover:text-purple-600 hover:bg-purple-50"
-                                >
-                                    <ArrowDown className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="icon"
                                     onClick={() => deleteEvent(event)}
+                                    aria-label={`Delete ${event.titleEn || 'event'}`}
                                     className="rounded-xl h-9 w-9 border-gray-100 text-red-400 hover:text-red-600 hover:bg-red-50"
                                 >
                                     <Trash2 className="h-4 w-4" />

@@ -13,7 +13,8 @@
     "deploy": "npm run build && CLOUDFLARE_ACCOUNT_ID=14d099a698f8fa918f9711f75daedd64 wrangler pages deploy dist --project-name kouponly-admin --branch main",
     "deploy:vendor": "npm run build:vendor && CLOUDFLARE_ACCOUNT_ID=14d099a698f8fa918f9711f75daedd64 wrangler pages deploy dist-vendor --project-name kouponly-vendor-panel --branch main",
     "preview": "vite preview --port 3001 --strictPort",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "dev:events-local": "zsh local-events/start-db.sh && vite --mode events-local --host 127.0.0.1 --port 3001 --strictPort"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

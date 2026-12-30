@@ -1,3 +1,4 @@
+jest.mock('../components/events/EventSections', () => ({ HomeEvents: () => null, VendorEvents: () => null }));
 import React from 'react';
 import { Alert, Linking, Share } from 'react-native';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';

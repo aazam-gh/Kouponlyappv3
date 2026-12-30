@@ -9,7 +9,7 @@ import { router, Stack, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import React from "react";
 import { StatusBar } from "expo-status-bar";
-import { Alert, AppState, LogBox, View } from "react-native";
+import { Alert, AppState, BackHandler, LogBox, Platform, View } from "react-native";
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -50,6 +50,18 @@ function AppNavigation(){
   const segments=useSegments();
   const screen=segments.filter(segment=>!segment.startsWith('(')).join('/')||'home';
   const isHomeRoute=segments[0]==='(tabs)'&&(screen==='home'||screen==='index');
+  // Android edge swipes are delivered as system back presses. A route opened
+  // directly (for example from a notification) may have no stack entry to pop.
+  React.useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (router.canGoBack()) return false;
+      if (isHomeRoute) return false;
+      router.replace('/(tabs)' as any);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isHomeRoute]);
   const previousUserId=React.useRef<string|null>(null);
   React.useEffect(()=>{
     const userId=session?.user.id??null;

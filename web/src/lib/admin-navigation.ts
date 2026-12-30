@@ -1,4 +1,5 @@
 export const homeContentLinks = [
+  { title: 'Kouponly Events', url: '/admin/cms/events' },
   { title: 'Home screen layout', url: '/admin/cms/home-layout' },
   { title: 'Partner banners', url: '/admin/cms/banners' },
   { title: 'Featured showcase', url: '/admin/cms/featured-brand-showcase' },

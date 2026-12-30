@@ -28,6 +28,7 @@ function TabContent() {
   ];
 
   return <Tabs
+    backBehavior="history"
     safeAreaInsets={{ top: 0, right: insets.right, bottom: insets.bottom, left: insets.left }}
     screenListeners={{ tabPress: () => requestAnimationFrame(triggerSubtleHaptic) }}
     screenOptions={{

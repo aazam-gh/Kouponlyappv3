@@ -1,3 +1,4 @@
+import { safeGoBack } from '@/components/ui';
 import { Colors as BorderPalette } from '@/constants/Colors';
 import ScalePressable from '@/components/ScalePressable';
 import { router, useIsFocused } from 'expo-router';
@@ -63,7 +64,7 @@ export default function KouponlyHistoryScreen() {
   };
   return <SafeAreaView testID="couponly-history-screen" style={[styles.root, { backgroundColor: design.background }]} edges={['top']}>
     <ProfileSprites />
-    <AppHeader title={t('redemption_history')} onBackPress={() => router.back()} />
+    <AppHeader title={t('redemption_history')} onBackPress={() => safeGoBack()} />
     {authLoading || !user || history.isPending ? <StateSurface kind="loading" /> : message && rows.length === 0 ? <StateSurface kind="error" message={message} onRetry={() => void history.refetch()} /> : <FlatList data={rows} keyExtractor={row => row.id} renderItem={renderItem} contentContainerStyle={[styles.list, rows.length === 0 && { flexGrow: 1 }]} showsVerticalScrollIndicator={false} refreshing={history.isRefetching} onRefresh={() => void history.refetch({ cancelRefetch: false })} ListHeaderComponent={message ? <Text accessibilityRole="alert" style={{ color: design.mutedText }}>{message}</Text> : undefined} ListEmptyComponent={<StateSurface kind="empty" title={t('no_redemptions_found')} />} />}
   </SafeAreaView>;
 }

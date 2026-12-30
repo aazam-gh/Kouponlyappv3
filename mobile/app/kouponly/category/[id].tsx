@@ -1,3 +1,4 @@
+import { safeGoBack } from '@/components/ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -68,7 +69,7 @@ export default function KouponlyCategoryScreen() {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: Platform.OS === 'ios' ? Math.max(110, insets.bottom + 92) : 24 }}
       ListHeaderComponent={<>
-        <CategoryHeader onBackPress={() => router.back()} accessory={<SearchBar compact placeholder={t('search_placeholder_category', { category: String(title).toLocaleLowerCase() })} value={input} onChangeText={setInput} onSubmit={submitSearch} />} />
+        <CategoryHeader onBackPress={() => safeGoBack()} accessory={<SearchBar compact placeholder={t('search_placeholder_category', { category: String(title).toLocaleLowerCase() })} value={input} onChangeText={setInput} onSubmit={submitSearch} />} />
         {isCategoryActive ? <>
           <FilterTabs selectedFilter={filter} onFilterChange={next => { setFilter(next); if (next === 'nearest') void loadNearby({ askForPermission: true }); }} sortMode={sortMode} onSortModeChange={setSortMode} />
           {subcategories.length > 1 ? <SubCategoryChips subCategories={subcategories} selectedId={subcategory} onSelect={item => setSubcategory(item.id)} /> : null}

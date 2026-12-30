@@ -9,13 +9,9 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { triggerSubtleHaptic } from '../../utils/haptics';
 import { fetchBannerVendorNames, type HomeBannerItem } from '../../utils/homeQueries';
 import { logger } from '../../utils/logger';
-import { HOME_HORIZONTAL_GUTTER } from './layout';
 import { recordCmsClick } from '@/lib/cms-clicks';
 
 const BANNER_HEIGHT = 240;
-const BANNER_RADIUS = 30;
-const BANNER_SIDE_PADDING = HOME_HORIZONTAL_GUTTER;
-const BANNER_GAP = BANNER_SIDE_PADDING;
 const BANNER_AUTO_SCROLL_MS = 4000;
 
 export type BannerItem = HomeBannerItem;
@@ -32,14 +28,14 @@ export default function PromoBanner({ banners, onBannerPress, onFirstImageDispla
     const [visibleSlide, setVisibleSlide] = useState(firstSlide);
     const [firstImageReady, setFirstImageReady] = useState(false);
     const [choosing, setChoosing] = useState(false);
-    const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
     const currentIndexRef = useRef(1);
     const scrollViewRef = useRef<ScrollViewInstance | null>(null);
     const isUserInteractingRef = useRef(false);
     const { width: screenWidth } = useWindowDimensions();
     const router = useRouter();
-    const bannerWidth = screenWidth - (BANNER_SIDE_PADDING * 2);
-    const bannerScrollInterval = bannerWidth + BANNER_GAP;
+    const bannerWidth = screenWidth;
+    const bannerScrollInterval = bannerWidth;
+    const activePage = banners.length > 1 ? ((visibleSlide - 1) % banners.length + banners.length) % banners.length : 0;
     const loopItems = banners.length > 1 ? [banners[banners.length - 1], ...banners, banners[0]] : banners;
 
     useEffect(() => {
@@ -136,11 +132,6 @@ export default function PromoBanner({ banners, onBannerPress, onFirstImageDispla
             >
                 {loopItems.map((banner, index) => {
                     const imageUri = banner.images.mobile || banner.images.desktop;
-                    const dimensions = banner.mobileDimensions;
-                    const imageRatio = dimensions && banner.images.mobile
-                        ? dimensions.width / dimensions.height
-                        : imageUri ? imageRatios[imageUri] : undefined;
-
                     return (
                         <ScalePressable
                             key={`${banner.bannerId || banner.vendorId || banner.id}-${index}`}
@@ -157,17 +148,8 @@ export default function PromoBanner({ banners, onBannerPress, onFirstImageDispla
                             <View style={styles.bannerPill}>
                                 {imageUri && (index === visibleSlide || (firstImageReady && Math.abs(index - visibleSlide) <= 1)) ? <Image
                                     source={{ uri: imageUri }}
-                                    style={[styles.bannerImage, imageRatio ? {
-                                        width: Math.min(bannerWidth, BANNER_HEIGHT * imageRatio),
-                                        height: Math.min(BANNER_HEIGHT, bannerWidth / imageRatio),
-                                    } : undefined]}
-                                    onLoad={({ source }) => {
-                                        if (imageUri && source.width > 0 && source.height > 0) {
-                                            const ratio = source.width / source.height;
-                                            setImageRatios(previous => previous[imageUri] === ratio ? previous : { ...previous, [imageUri]: ratio });
-                                        }
-                                    }}
-                                    contentFit="contain"
+                                    style={styles.bannerImage}
+                                    contentFit="cover"
                                     cachePolicy="memory-disk"
                                     priority={index === visibleSlide ? 'high' : 'low'}
                                     onDisplay={() => {
@@ -182,13 +164,16 @@ export default function PromoBanner({ banners, onBannerPress, onFirstImageDispla
                     );
                 })}
             </Animated.ScrollView>
+            {banners.length > 1 && <View style={styles.pagination} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {banners.map((banner, index) => <View key={`${banner.bannerId}-${index}`} style={[styles.dot, index === activePage && styles.activeDot]} />)}
+            </View>}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
-        paddingVertical: 12,
+        width: '100%',
     },
     loaderContainer: {
         height: BANNER_HEIGHT,
@@ -199,27 +184,24 @@ const styles = StyleSheet.create({
         height: BANNER_HEIGHT,
     },
     scrollContent: {
-        paddingHorizontal: BANNER_SIDE_PADDING,
-        gap: BANNER_GAP,
+        paddingHorizontal: 0,
     },
     bannerColumn: {
         height: BANNER_HEIGHT,
     },
-    bannerPressed: {
-        opacity: 0.9,
-    },
+    bannerPressed: { opacity: 0.9 },
     bannerPill: {
         width: '100%',
         height: BANNER_HEIGHT,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: BANNER_RADIUS,
-        borderCurve: 'circular',
         overflow: 'hidden',
     },
     bannerImage: {
         width: '100%',
         height: '100%',
-        borderRadius: BANNER_RADIUS,
     },
+    pagination: { position: 'absolute', bottom: 12, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5 },
+    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.55)' },
+    activeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
 });

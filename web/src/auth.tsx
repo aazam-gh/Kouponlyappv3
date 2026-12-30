@@ -41,7 +41,21 @@ async function vendorUsernameAuthEmail(username: string) {
   const localPart = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   return `${localPart}@vendor.kouponly.invalid`;
 }
+const localEvents = import.meta.env?.DEV && import.meta.env?.MODE === 'events-local';
+const localUser = { id: '00000000-0000-4000-8000-000000000001', uid: 'local-events', email: 'local-demo@example.invalid',
+  displayName: 'Local events workspace', photoURL: null } as AdminUser;
 export function AuthContextProvider({children}:{children:React.ReactNode}) {
+  if (localEvents) return <LocalEventsAuth>{children}</LocalEventsAuth>;
+  return <RemoteAuth>{children}</RemoteAuth>;
+}
+function LocalEventsAuth({ children }: { children: React.ReactNode }) {
+  const value = React.useMemo<AuthContextType>(() => ({
+    isAuthenticated: true, isInitialLoading: false, isAdmin: true, user: localUser,
+    loginWithIdentifier: async () => ({ admin: true }), logout: async () => {},
+  }), []);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+function RemoteAuth({children}:{children:React.ReactNode}) {
   const queryClient=useQueryClient();
   const roleRequest=React.useRef(0);
   const owner=React.useRef<string|null>(null);

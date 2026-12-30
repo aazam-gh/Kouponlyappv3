@@ -53,7 +53,7 @@ export default function KouponlySearchScreen() {
       <HeaderIconButton icon={'arrow-back'} onPress={() => router.canGoBack() ? router.back() : router.replace('/kouponly' as any)} accessibilityLabel={t('back')} />
       <View style={[s.search, { backgroundColor: theme.inputBackground, borderColor: theme.inputBorder }]}>
         <Ionicons name="search" size={18} color={theme.brand} />
-        <TextInput testID="vendor-search-input" ref={inputRef} style={[s.input, { color: theme.text, textAlign: 'left', writingDirection: 'ltr' }]} placeholder={t('search_offers_placeholder')} placeholderTextColor={theme.inputPlaceholder} value={input} onChangeText={text => { setInput(text); setCommitted(text.trim().toLocaleLowerCase()); }} onSubmitEditing={submit} returnKeyType="search" submitBehavior="blurAndSubmit" accessibilityLabel={t('search_offers_placeholder')} />
+        <TextInput testID="vendor-search-input" ref={inputRef} autoFocus={!q} style={[s.input, { color: theme.text, textAlign: 'left', writingDirection: 'ltr' }]} placeholder={t('search_offers_placeholder')} placeholderTextColor={theme.inputPlaceholder} value={input} onChangeText={text => { setInput(text); setCommitted(text.trim().toLocaleLowerCase()); }} onSubmitEditing={submit} returnKeyType="search" submitBehavior="blurAndSubmit" accessibilityLabel={t('search_offers_placeholder')} />
         {input.length > 0 ? <ScalePressable accessibilityRole="button" accessibilityLabel={t('clear')} onPress={() => { setInput(''); setCommitted(''); }} hitSlop={10}><Ionicons name="close-circle" size={18} color={theme.iconMuted} /></ScalePressable> : null}
       </View>
     </View>

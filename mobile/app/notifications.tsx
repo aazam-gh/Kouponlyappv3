@@ -1,6 +1,6 @@
 import ScalePressable from '@/components/ScalePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import { getSupabase } from '@/lib/supabase';
 import { F, useAppTheme } from '@/lib/theme';
 import { useAppLocale } from '@/context/LocaleContext';
 import { safeWebUrl } from '@/lib/vendor-links';
+import { unreadNotificationKey } from '@/lib/notificationUnread';
 
 type NotificationRow = {
   id: string;
@@ -32,6 +33,7 @@ export default function NotificationsRoute() {
   const { t } = useTranslation();
   const { isRTL } = useAppLocale();
   const client = useQueryClient();
+  const focused = useIsFocused();
   const userId = user?.id ?? '';
   const owner = React.useRef(userId);
   owner.current = userId;
@@ -50,6 +52,27 @@ export default function NotificationsRoute() {
     },
   });
   const rows = userId && !authLoading ? inbox.data ?? [] : [];
+  const attemptedReads = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    if (!focused || !userId) {
+      attemptedReads.current.clear();
+      return;
+    }
+    const ids = (inbox.data ?? []).filter(row => !row.read_at && !attemptedReads.current.has(row.id)).map(row => row.id);
+    if (!ids.length) return;
+    ids.forEach(id => attemptedReads.current.add(id));
+    void (async () => {
+      try {
+        const { data: readAt, error } = await getSupabase().rpc('mark_notifications_read', { p_ids: ids });
+        if (error) throw error;
+        const readIds = new Set(ids);
+        client.setQueryData<NotificationRow[]>(queryKey, previous => previous?.map(row => readIds.has(row.id) ? { ...row, read_at: readAt } : row));
+        void client.invalidateQueries({ queryKey: unreadNotificationKey(userId), exact: true });
+      } catch (error) {
+        console.warn('Could not mark notifications as read', error);
+      }
+    })();
+  }, [focused, userId, inbox.data, client, queryKey]);
   const [actionError, setActionError] = React.useState<{ userId: string; message: string }>();
   const reportError = (error: unknown) => {
     if (owner.current === userId) setActionError({ userId, message: error instanceof Error ? error.message : t('state_error_message') });
@@ -85,6 +108,7 @@ export default function NotificationsRoute() {
       // An older inbox response may still contain deleted rows.
       await client.cancelQueries({ queryKey, exact: true });
       client.setQueryData<NotificationRow[]>(queryKey, previous => id === '*' ? [] : previous?.filter(row => row.id !== id));
+      void client.invalidateQueries({ queryKey: unreadNotificationKey(userId), exact: true });
       if (owner.current === userId) setActionError(undefined);
     } catch (error) {
       reportError(error);
@@ -99,8 +123,8 @@ export default function NotificationsRoute() {
     });
     return (
       <View style={[styles.card, isRTL && styles.rowReverse]}>
-        <View style={[styles.icon, { backgroundColor: C.soft }]}>
-          <Ionicons name="notifications-outline" size={20} color={C.lime} />
+        <View style={[styles.icon, { backgroundColor: '#FFFFFF', borderColor: C.line }]}>
+          <Ionicons name="notifications-outline" size={20} color="#0A0F0C" />
         </View>
         <View style={styles.copy}>
           <View style={[styles.titleRow, isRTL && styles.rowReverse]}>
@@ -123,12 +147,15 @@ export default function NotificationsRoute() {
 
   const pending = authLoading || (Boolean(userId) && inbox.isPending);
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: C.paper }]} edges={['top']}>
-      <AppHeader title={t('notifications_title')} onBackPress={() => router.back()} trailing={!pending && rows.length > 0 ? (
+    <SafeAreaView style={[styles.root, { backgroundColor: C.lime }]} edges={['top']}>
+      <AppHeader title={t('notifications_title')} onBackPress={() => router.back()}
+        titleStyle={{ color: '#FFFFFF' }} backIconColor="#0A0F0C"
+        backButtonStyle={{ backgroundColor: '#FFFFFF', borderColor: '#0A0F0C' }} trailing={!pending && rows.length > 0 ? (
         <ScalePressable accessibilityRole="button" accessibilityLabel={t('clear')} disabled={clearingAll || clearingIds.length > 0} onPress={() => void clearNotifications('*')}>
-          <Text style={[styles.clearAll, { color: C.lime }]}>{t('clear')}</Text>
+          <Text style={[styles.clearAll, { color: '#FFFFFF' }]}>{t('clear')}</Text>
         </ScalePressable>
       ) : null} />
+      <View style={[styles.root, { backgroundColor: C.paper }]}>
       {pending ? <StateSurface kind="loading" /> : message && rows.length === 0 ? (
         <StateSurface kind="error" message={message} onRetry={refresh} />
       ) : (
@@ -140,9 +167,10 @@ export default function NotificationsRoute() {
           ListHeaderComponent={message ? <Text style={[styles.error, { color: C.muted }]}>{message}</Text> : undefined}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={inbox.isRefetching} onRefresh={refresh} tintColor={C.lime} />}
-          ListEmptyComponent={<StateSurface kind="empty" title={t('notifications_empty')} />}
+          ListEmptyComponent={<StateSurface kind="empty" title={t('notifications_empty')} hideMessage />}
         />
       )}
+      </View>
     </SafeAreaView>
   );
 }
@@ -152,7 +180,7 @@ const makeStyles = (C: ReturnType<typeof useAppTheme>['colors']) => StyleSheet.c
   list: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36 },
   card: { flexDirection: 'row', gap: 14, paddingVertical: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   rowReverse: { flexDirection: 'row-reverse' },
-  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, gap: 6 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontSize: 15, fontFamily: F.bodySemi, fontWeight: '700' },

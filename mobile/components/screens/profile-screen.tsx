@@ -19,6 +19,7 @@ import { getSupabase } from '../../lib/supabase';
 import { useAppLocale } from '../../context/LocaleContext';
 import { useTabBarScrollVisibility } from '../../components/TabBarScrollVisibility';
 import ProfileSprites from '@/components/profile/ProfileSprites';
+import { localEventsUrl } from '@/lib/local-events';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -138,6 +139,8 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.menuContainer}>
+            {localEventsUrl && <MenuItem icon="sparkles-outline" label="Local event journey"
+              onPress={() => router.push('/event-growth' as any)} isRTL={isRTL}/>}
             <MenuItem
               icon="mail-outline"
               label={t('contact_us')}
@@ -219,6 +222,7 @@ export default function ProfileScreen() {
             onPress={() => router.push('/profile-details')}
             isRTL={isRTL}
           />
+          <MenuItem icon="sparkles-outline" label="Your Kouponly journey" onPress={() => router.push('/event-growth' as any)} isRTL={isRTL} />
           <MenuItem icon="gift-outline" label="Referrals · Invite friends" onPress={() => router.push('/invite-code')} isRTL={isRTL} />
           <MenuItem icon="restaurant-outline" label="Request a restaurant" onPress={() => router.push({ pathname: '/student-request', params: { kind: 'restaurant' } } as any)} isRTL={isRTL} />
           <MenuItem icon="school-outline" label="Suggest a school domain" onPress={() => router.push({ pathname: '/student-request', params: { kind: 'school' } } as any)} isRTL={isRTL} />

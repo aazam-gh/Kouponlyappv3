@@ -31,7 +31,7 @@ type AppTextProps=TextProps&{variant?:TypographyVariant;color?:keyof ThemeColors
 const ramps:Record<TypographyVariant,TextProps["dynamicTypeRamp"]>={largeTitle:"largeTitle",title:"title1",headline:"headline",body:"body",callout:"callout",caption:"caption1",eyebrow:"caption2"};
 export function AppText({variant="body",color="ink",style,children,...props}:AppTextProps){const {colors}=useAppTheme();return <Text {...props} allowFontScaling dynamicTypeRamp={ramps[variant]} maxFontSizeMultiplier={2.4} style={[typography[variant],{color:colors[color]},style]}>{children}</Text>}
 
-export function safeGoBack(fallback: string = "/") { if (router.canGoBack()) router.back(); else router.replace(fallback as any); }
+export function safeGoBack(fallback: string = "/(tabs)") { if (router.canGoBack()) router.back(); else router.replace(fallback as any); }
 
 type HapticKind="selection"|"light"|"success"|"warning"|"error"|"none";
 async function playHaptic(kind:HapticKind){try{if(kind==="none")return;if(kind==="selection")return void await Haptics.selectionAsync();if(kind==="success")return void await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);if(kind==="warning")return void await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);if(kind==="error")return void await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}catch{}}

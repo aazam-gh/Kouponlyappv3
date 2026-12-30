@@ -15,7 +15,7 @@ export function interlockingZigzagPath(width: number, bottom = false) {
     return `${path} L ${width} ${outside} L 0 ${outside} Z`;
 }
 
-function InterlockingCutout({ width, bottom = false, color }: { width: number; bottom?: boolean; color: string }) {
+export function InterlockingCutout({ width, bottom = false, color }: { width: number; bottom?: boolean; color: string }) {
     // The same boundary phase cuts above the top teeth and below the bottom teeth.
     return <Svg width={width} height={EDGE_HEIGHT} viewBox={`0 0 ${width} ${EDGE_HEIGHT}`}><Path d={interlockingZigzagPath(width, bottom)} fill={color} /></Svg>;
 }

@@ -7,17 +7,18 @@ import { useNearby, useNearestOffers } from '@/lib/nearby';
 import { useAppLocale } from '@/context/LocaleContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { offerDiscountLabel } from '@/lib/offer-presentation';
-import RestaurantCard from '../category/RestaurantCard';
+import NearbyDealCard from './NearbyDealCard';
+import NearbyRadar from './NearbyRadar';
 import { StateSurface } from '../StateSurface';
 import HomeSectionHeading from './HomeSectionHeading';
-import { HOME_CAROUSEL_GAP, HOME_HORIZONTAL_GUTTER } from './layout';
+import { HOME_CAROUSEL_GAP } from './layout';
 
 export default function NewDeals() {
     const router = useRouter();
     const { t } = useTranslation();
     const { isRTL } = useAppLocale();
     const { theme } = useAppTheme();
-    const { status, error, canAskAgain, load } = useNearby();
+    const { status, error, canAskAgain, load, locations } = useNearby();
     const nearestVendors = useNearestOffers().slice(0, 10);
     const { width } = useWindowDimensions();
 
@@ -26,7 +27,10 @@ export default function NewDeals() {
     const action = () => canAskAgain
         ? void load({ askForPermission: true, force: true })
         : void Linking.openSettings();
-    const heading = <HomeSectionHeading prefix={t('offers_near_you_prefix')} highlight={t('offers_near_you_highlight')} onSeeMore={() => router.push({ pathname: '/vendors', params: { section: 'nearby' } } as any)} />;
+    const heading = <View style={[styles.titleStrip, { backgroundColor: theme.brand }]}>
+        <View style={styles.headingIcon}><NearbyRadar active={status === 'ready'} refreshKey={locations} /></View>
+        <HomeSectionHeading foregroundColor="#FFFFFF" prefix={t('nearby_deals_prefix', { defaultValue: 'Nearby ' })} highlight={t('nearby_deals_highlight', { defaultValue: 'Deals' })} />
+    </View>;
 
     if (status === 'idle' || status === 'loading') {
         return <View style={styles.container}>{heading}<StateSurface kind="loading" compact /></View>;
@@ -36,9 +40,11 @@ export default function NewDeals() {
         return <View style={styles.container}>
             {heading}
             <StateSurface kind="empty" compact title={t('offers_near_location_title')} message={t('offers_near_location_message')} />
-            <ScalePressable accessibilityRole="button" onPress={action} style={[styles.action, { backgroundColor: theme.actionSolid }]}>
-                <Text style={[styles.actionText, { color: theme.onActionSolid }]}>{canAskAgain ? t('offers_near_allow_location') : t('onboarding_v2_open_settings')}</Text>
-            </ScalePressable>
+            <View style={styles.actionRow}>
+                <ScalePressable accessibilityRole="button" onPress={action} style={[styles.action, { backgroundColor: theme.actionSolid }]}>
+                    <Text style={[styles.actionText, { color: theme.onActionSolid }]}>{canAskAgain ? t('offers_near_allow_location') : t('onboarding_v2_open_settings')}</Text>
+                </ScalePressable>
+            </View>
         </View>;
     }
 
@@ -50,30 +56,23 @@ export default function NewDeals() {
         return <View style={styles.container}>{heading}<StateSurface kind="empty" compact title={t('no_nearby_vendors')} /></View>;
     }
 
-    const cardWidth = width * 0.6;
+    const cardWidth = width * 0.72;
     return <View style={styles.container}>
         {heading}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}>
-            {nearestVendors.map(({ location: vendor, label: distance }) => {
+            {nearestVendors.map(({ location: vendor, label: distance }, index) => {
                 const offer = vendor.featuredOffer;
                 return (
-                    <RestaurantCard
+                    <NearbyDealCard
                         key={vendor.vendorId}
+                        width={cardWidth}
+                        index={index}
                         id={vendor.vendorId}
                         name={vendor.name}
-                        imageUri={vendor.image}
-                        logoUri={vendor.logo}
+                        image={vendor.image}
+                        logo={vendor.logo}
                         distance={distance}
-                        imageHeight={89.2}
-                        logoBottom={-35.6}
-                        distanceOnImage
-                        overlapLogo
-                        offerCard
-                        discountLabel={offer.badgeLabel?.trim() || offerDiscountLabel(offer)}
-                        borderColor={'rgba(100, 116, 106, 0.28)'}
-                        titleCaseName
-                        contentStyle={{ minHeight: 48, justifyContent: 'center', paddingTop: 10, paddingBottom: 10 }}
-                        style={{ width: cardWidth, borderWidth: 1, borderColor: 'rgba(100, 116, 106, 0.28)', borderRadius: 20, overflow: 'hidden' }}
+                        offer={offer.badgeLabel?.trim() || offerDiscountLabel(offer)}
                         onPress={() => router.push({ pathname: '/kouponly/vendor/[id]', params: { id: vendor.vendorId, branch: vendor.locationId, offerId: offer.id } })}
                     />
                 );
@@ -84,7 +83,10 @@ export default function NewDeals() {
 
 const styles = StyleSheet.create({
     container: { paddingTop: 12, paddingBottom: 16 },
-    scrollContent: { paddingHorizontal: HOME_HORIZONTAL_GUTTER, gap: HOME_CAROUSEL_GAP },
-    action: { alignSelf: 'center', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11 },
-    actionText: { fontSize: 14, fontWeight: '700' },
+    titleStrip: { paddingTop: 4 },
+    headingIcon: { position: 'absolute', right: 25, top: 7 },
+    scrollContent: { gap: HOME_CAROUSEL_GAP, paddingBottom: 2 },
+    actionRow: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+    action: { alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11 },
+    actionText: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
 });

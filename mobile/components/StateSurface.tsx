@@ -16,6 +16,7 @@ type Props = {
   kind: StateSurfaceKind;
   title?: string;
   message?: string;
+  hideMessage?: boolean;
   onRetry?: () => void;
   compact?: boolean;
   colors?: {
@@ -37,7 +38,7 @@ const details: Record<StateSurfaceKind, { icon: keyof typeof Ionicons.glyphMap; 
   'not-found': { icon: 'compass-outline', titleKey: 'state_not_found_title', messageKey: 'state_not_found_message' },
 };
 
-export function StateSurface({ kind, title, message, onRetry, compact = false, colors: colorOverrides }: Props) {
+export function StateSurface({ kind, title, message, hideMessage = false, onRetry, compact = false, colors: colorOverrides }: Props) {
   const { t } = useTranslation();
   const { theme } = useAppTheme();
   const { isRTL } = useAppLocale();
@@ -66,7 +67,7 @@ export function StateSurface({ kind, title, message, onRetry, compact = false, c
         <Ionicons name={detail.icon} size={compact ? 23 : 30} color={kind === 'error' ? colors.danger : colors.primary} />
       </View>
       <Text accessibilityRole="header" allowFontScaling selectable style={[styles.title, { color: colors.text }, isRTL && styles.rtl]}>{title || t(detail.titleKey)}</Text>
-      <Text allowFontScaling selectable style={[styles.message, { color: colors.mutedText }, isRTL && styles.rtl]}>{message || t(detail.messageKey)}</Text>
+      {!hideMessage && <Text allowFontScaling selectable style={[styles.message, { color: colors.mutedText }, isRTL && styles.rtl]}>{message || t(detail.messageKey)}</Text>}
       {onRetry && (
         <ScalePressable onPress={onRetry} style={[styles.retry, { backgroundColor: colors.primary }]} accessibilityRole="button" accessibilityLabel={t('retry')}>
           <Ionicons name="refresh-outline" size={17} color={colors.onPrimary} />

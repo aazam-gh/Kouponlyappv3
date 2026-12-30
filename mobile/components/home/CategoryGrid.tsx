@@ -12,7 +12,6 @@ import type { HomeCategoryItem } from '../../utils/homeQueries';
 import { RemoteImage } from '../RemoteImage';
 import { StateSurface } from '../StateSurface';
 import AndroidBottomSheetModal from '../AndroidBottomSheetModal';
-import ZigzagSection from './ZigzagSection';
 
 type CategoryItem = HomeCategoryItem;
 
@@ -67,7 +66,7 @@ export default function CategoryGrid({ categories, loading, error, onRetry, onCo
     );
 
     if (loading && !categories.length) {
-        return <ZigzagSection width={width} cutoutColor={theme.background} contentStyle={styles.sectionContent} collapseCompletely backgroundColor="transparent">
+        return <View style={styles.sectionContent}>
             <View style={[styles.container, styles.grid]}>
                 {Array.from({ length: 5 }, (_, index) => (
                     <View key={`category-skeleton-${index}`} style={[styles.categoryItem, { width: columnWidth }]}>
@@ -75,7 +74,7 @@ export default function CategoryGrid({ categories, loading, error, onRetry, onCo
                     </View>
                 ))}
             </View>
-        </ZigzagSection>;
+        </View>;
     }
 
     if (error && !categories.length) return <StateSurface kind="error" compact onRetry={onRetry} />;
@@ -91,7 +90,7 @@ export default function CategoryGrid({ categories, loading, error, onRetry, onCo
     }, []);
 
     return <>
-        <ZigzagSection width={width} cutoutColor={theme.background} contentStyle={styles.sectionContent} collapseCompletely backgroundColor="transparent">
+        <View style={styles.sectionContent}>
             <View onLayout={onContentLayout} style={[styles.container, { minHeight: rowHeight }]}>
                 <View style={styles.homeRow}>
                     {visibleCategories.map(item => renderCategory(item))}
@@ -111,9 +110,8 @@ export default function CategoryGrid({ categories, loading, error, onRetry, onCo
                     ) : null}
                 </View>
             </View>
-        </ZigzagSection>
+        </View>
         <AndroidBottomSheetModal visible={moreVisible} onClose={() => setMoreVisible(false)} testID="category-drawer">
-            <Text accessibilityRole="header" style={[styles.drawerTitle, { color: theme.text }]}>{t('category_grid_title')}</Text>
             <ScrollView style={{ maxHeight: height * 0.65 }} contentContainerStyle={styles.drawerRows} showsVerticalScrollIndicator={false}>
                 {drawerRows.map((row, rowIndex) => (
                     <View key={`category-row-${rowIndex}`} style={styles.drawerRow}>
@@ -137,7 +135,6 @@ const styles = StyleSheet.create({
     categoryName: { width: '100%', minHeight: 18, fontSize: 13, lineHeight: 16, ...Typography.getTextVariantStyle('body'), textAlign: 'center', textAlignVertical: 'top' },
     categorySkeleton: { borderRadius: 22, opacity: 0.8, overflow: 'hidden', justifyContent: 'flex-end' },
     moreButton: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, marginBottom: 7 },
-    drawerTitle: { marginHorizontal: 24, marginBottom: 12, fontSize: 20, fontWeight: '700' },
-    drawerRows: { paddingHorizontal: 20, paddingBottom: 16, gap: 8 },
+    drawerRows: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 16, gap: 8 },
     drawerRow: { flexDirection: 'row', justifyContent: 'flex-start' },
 });

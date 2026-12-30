@@ -4,7 +4,7 @@ let posthog: typeof import('posthog-js').default | undefined;
 let loading: Promise<void> | undefined;
 
 function loadAnalytics() {
-  if (!apiKey || !host || typeof window === 'undefined') return;
+  if (import.meta.env?.MODE === 'events-local' || !apiKey || !host || typeof window === 'undefined') return;
   loading ??= import('posthog-js').then(({ default: client }) => {
     posthog = client;
     if (!client.__loaded) client.init(apiKey, {
