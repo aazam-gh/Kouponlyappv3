@@ -1,0 +1,239 @@
+/* One desktop action system. Links remain links; full buttons share geometry,
+   and official store badges keep their own artwork and aspect ratios. */
+@media (min-width: 901px) {
+  .kp {
+    --action-height: 48px;
+    --action-radius: 999px;
+    --action-border: #d3d3d6;
+    --action-shadow: 0 1px 2px #0000000c, 0 4px 10px #0000000a;
+    --action-hover-shadow: 0 2px 4px #0000000c, 0 7px 16px #00000012;
+  }
+  .kp :is(.kp-btn:not(.kp-btn--text), .pb-home .pb-inline-link, .pb-community-links a),
+  .kp.kp-home-shell .pb-header .pb-nav-cta,
+  .kp .pb-header .pb-nav-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--action-height);
+    padding: 12px 23px;
+    border: 1px solid transparent;
+    border-radius: var(--action-radius);
+    corner-shape: round;
+    font:
+      600 14px/1.35 Poppins,
+      'Inter Variable',
+      sans-serif;
+    text-align: center;
+    text-decoration: none;
+    gap: 8px;
+    box-shadow: var(--action-shadow);
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+  }
+  .kp .pb-home .pb-inline-link {
+    border: 1px solid var(--action-border);
+    background: #fff;
+    color: #171717;
+    width: fit-content;
+  }
+  .kp :is(.kp-btn--outline, .pb-community-links a),
+  .kp.kp-home-shell .pb-header .pb-nav-partner,
+  .kp .pb-header .pb-nav-partner {
+    background: #fff;
+    color: #171717;
+    border-color: var(--action-border);
+  }
+  .kp .pb-header .pb-nav-cta,
+  .kp.kp-home-shell .pb-header .pb-nav-cta {
+    min-height: 44px;
+    padding: 10px 19px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .kp .pb-header .pb-nav-app,
+  .kp.kp-home-shell .pb-header .pb-nav-app {
+    background: #12853d;
+    border-color: #12853d;
+    color: #fff;
+  }
+  .kp .pb-header .pb-nav-app:hover,
+  .kp.kp-home-shell .pb-header .pb-nav-app:hover {
+    background: #0d6a30;
+    border-color: #0d6a30;
+    color: #fff;
+  }
+  .kp :is(.kp-btn--outline, .pb-home .pb-inline-link, .pb-community-links a):hover,
+  .kp.kp-home-shell .pb-header .pb-nav-partner:hover,
+  .kp .pb-header .pb-nav-partner:hover {
+    background: #f2f2f4;
+    border-color: #adadb2;
+    color: #171717;
+    text-decoration: none;
+  }
+  .kp .kp-btn--text,
+  .kp .kp-btn--text:hover {
+    min-height: 44px;
+    padding: 6px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    font:
+      600 14px/1.4 Poppins,
+      'Inter Variable',
+      sans-serif;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .kp .kp-btn--text:hover {
+    color: var(--kp-readable-green, #087a35);
+  }
+  .kp.kp-home-shell .pb-home :is(.pb-hero, .pb-download) .pb-stores {
+    gap: 12px;
+    align-items: center;
+  }
+  .kp.kp-home-shell .pb-home .pb-stores a {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9px;
+    corner-shape: round;
+    overflow: visible;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    transition:
+      transform 180ms ease,
+      filter 180ms ease;
+  }
+  .kp.kp-home-shell .pb-home .pb-stores img,
+  .kp.kp-home-shell .pb-home .pb-download .pb-stores img {
+    display: block;
+    width: auto;
+    height: clamp(48px, 4vw, 58px);
+    border-radius: 0;
+    corner-shape: round;
+  }
+  .kp .pb-community-links {
+    gap: 12px;
+  }
+  .kp .pb-community-links a:first-child {
+    background: #171717;
+    border-color: #171717;
+    color: #fff;
+  }
+  .kp .pb-community-links a:first-child:hover {
+    background: #383838;
+    border-color: #383838;
+    color: #fff;
+  }
+  .kp .kp-form .kp-email-alternative {
+    margin: 0 0 0 10px;
+  }
+  .kp .kp-form .kp-btn {
+    vertical-align: middle;
+  }
+  .kp .kp-btn:disabled {
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+  }
+  .kp
+    :is(
+      .kp-btn,
+      .pb-nav-cta,
+      .pb-inline-link,
+      .pb-community-links a,
+      .pb-stores a,
+      summary
+    ):focus-visible {
+    outline: 2px solid #12853d;
+    outline-offset: 4px;
+  }
+  .kp .pb-footer-faq summary {
+    min-height: 44px;
+    align-content: center;
+  }
+  /* Reveal the marquee's pause control without a layout shift or a permanent
+     extra button. Keyboard and pointer users can both reach it. */
+  .kp.kp-home-shell .pb-partners {
+    position: relative;
+  }
+  .kp.kp-home-shell .pb-partners .pb-logo-pause:not(:focus-visible),
+  .kp.kp-home-shell .pb-partners .pb-logo-pause:focus-visible {
+    position: absolute;
+    bottom: 18px;
+    right: max(24px, calc((100% - 1200px) / 2));
+    width: auto;
+    height: auto;
+    min-height: 36px;
+    clip-path: none;
+    overflow: visible;
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--action-border);
+    border-radius: 999px;
+    background: #fff;
+    color: #444;
+    font:
+      500 12px/1.3 Poppins,
+      sans-serif;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .kp.kp-home-shell .pb-partners:hover .pb-logo-pause,
+  .kp.kp-home-shell .pb-partners .pb-logo-pause:focus-visible,
+  .kp.kp-home-shell .pb-partners .pb-logo-pause[aria-pressed='true'] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .kp
+      :is(
+        .kp-btn:not(.kp-btn--text):not(:disabled),
+        .pb-home .pb-inline-link,
+        .pb-community-links a,
+        .pb-header .pb-nav-cta
+      ):hover {
+      transform: translateY(-2px);
+      box-shadow: var(--action-hover-shadow);
+    }
+    .kp
+      :is(
+        .kp-btn:not(.kp-btn--text):not(:disabled),
+        .pb-home .pb-inline-link,
+        .pb-community-links a,
+        .pb-header .pb-nav-cta
+      ):active {
+      transform: translateY(0) scale(0.985);
+      box-shadow: var(--action-shadow);
+    }
+    .kp.kp-home-shell .pb-home .pb-stores a:hover {
+      transform: translateY(-2px);
+      filter: drop-shadow(0 5px 5px #00000015);
+    }
+    .kp.kp-home-shell .pb-home .pb-stores a:active {
+      transform: scale(0.985);
+    }
+  }
+  @media (max-width: 1120px) {
+    .kp .pb-header .pb-nav-cta,
+    .kp.kp-home-shell .pb-header .pb-nav-cta {
+      font-size: 12px;
+      padding-inline: 13px;
+    }
+    .kp .kp-form .kp-email-alternative {
+      margin: 10px 0 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kp :is(.kp-btn, .pb-nav-cta, .pb-inline-link, .pb-community-links a, .pb-stores a) {
+      transform: none !important;
+    }
+  }
+}

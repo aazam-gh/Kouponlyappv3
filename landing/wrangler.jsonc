@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kouponly-in",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-08-02",
+  "vars": {
+    "APP_STORE_URL": "https://apps.apple.com/in/app/kouponly/id6804283601",
+    "GOOGLE_PLAY_URL": "https://play.google.com/store/apps/details?id=com.kouponly.app",
+    "ANDROID_APK_URL": "https://github.com/aazam-gh/Kouponlyappv3/releases/download/android-v1.0.2-34/Kouponly.apk",
+  },
+  "d1_databases": [
+    {
+      "binding": "WAITLIST_DB",
+      "database_name": "kouponly-waitlist",
+      "database_id": "a61643b5-ceda-464c-8d24-e7c0df456790",
+      "migrations_dir": "./migrations",
+    },
+  ],
+}

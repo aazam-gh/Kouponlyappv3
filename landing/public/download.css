@@ -1,0 +1,85 @@
+@font-face {
+  font-family: 'Archivo Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/lifestyle/fonts/archivo-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/lifestyle/fonts/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+.download-skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  padding: 12px 16px;
+  border-radius: 100px;
+  background: var(--life-lime);
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.download-skip:focus {
+  transform: none;
+}
+
+.life-download main {
+  flex: 1;
+}
+
+.life-download .download-mobile-menu {
+  display: none;
+}
+
+.download-install {
+  border-block: 1px solid var(--life-line);
+  background: #fff;
+}
+
+@media (max-width: 850px) {
+  .life-download .download-mobile-menu {
+    display: block;
+  }
+
+  .download-mobile-menu > summary {
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .download-mobile-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .download-mobile-menu[open] > summary {
+    background: var(--life-lilac);
+  }
+
+  .life-download .download-mobile-menu[open] nav {
+    display: grid;
+    gap: 0;
+  }
+}
